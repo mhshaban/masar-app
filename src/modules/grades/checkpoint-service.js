@@ -41,7 +41,12 @@ function detectColumns(row) {
   return map;
 }
 
-function scoreEntry({ code, name, score, maxScore, percentage }) {
+// أسماء مقررات تُكتب غلط في كشوف المعلمين → الاسم الصحيح.
+const SUBJECT_NAME_FIXES = { "الرسم الفني": "الرسم التقني" };
+export const fixSubjectName = (name) => SUBJECT_NAME_FIXES[name] || name;
+
+function scoreEntry({ code, name: rawName, score, maxScore, percentage }) {
+  const name = fixSubjectName(rawName);
   // ملفات الوقفة (من المعلمين) لا ترمّز الغياب بـ0.5 كالشهادات: 0.5 هنا
   // نصف درجة فعلية، و«1/2» كذلك. الغياب يُقرأ من النص فقط (غ/غائب/محروم).
   const rawScore = /^\s*1\s*\/\s*2\s*$/.test(String(score ?? "")) ? 0.5 : num(score);

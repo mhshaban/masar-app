@@ -14,7 +14,7 @@ test("normalizes Eng/انج codes", () => {
 test("level-2 industrial: graded courses skipped, دين/وطن pending, practical continuous", () => {
   const codes = "انج807,انج883,بدن803,دين803,رسم813,رشد803,ريض807,سار803,عرب803,كيم803,ميك803,وطن809".split(",");
   const subjects = [
-    { code: "", name: "الرسم الفني" }, { code: "انج 807", name: "اللغة الإنجليزية" },
+    { code: "", name: "الرسم التقني" }, { code: "انج 807", name: "اللغة الإنجليزية" },
     { code: "", name: "الرياضيات" }, { code: "", name: "العلوم" }, { code: "", name: "اللغة العربية" },
   ];
   assert.deepEqual(rowsFor(codes, subjects), {
