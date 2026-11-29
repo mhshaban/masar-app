@@ -55,6 +55,18 @@ async function withScheduleCourses(comparison, student) {
   return comparison;
 }
 
+// رموز المقررات المرصودة بالاسم فقط تُكمَّل من جدول شعبة الطالب (نفس التقرير)
+// عشان جدول الوقفات في ملف الطالب يطلع بالرموز مثل التقرير.
+export async function fillCodesFromSchedule(comparison, student) {
+  const section = student.section || comparison.first?.section || comparison.second?.section;
+  if (!section) return comparison;
+  try {
+    const codes = (await cachedSchedules()).filter((r) => r.section === section).map((r) => r.subjectCode);
+    fillMissingCodes(codes, comparison.subjects);
+  } catch { /* بدون جدول تبقى الأسماء بلا رموز */ }
+  return comparison;
+}
+
 export async function buildStudentReport(student, term, records = null) {
   const own = records || await getStudentCheckpoints(student);
   const comparison = await withScheduleCourses(await withMissingCourses(compareCheckpoints(own, term)), student);

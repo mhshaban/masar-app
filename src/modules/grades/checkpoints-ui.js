@@ -11,8 +11,8 @@ import { logAuditEvent } from "../audit/audit-service.js?v=2026-09-04-audit-1";
 import { CHECKPOINT_LABELS, TREND_LABELS, DEFAULT_TERM, parseCheckpointRows, buildCheckpointRecords, commitCheckpointRecords, compareCheckpoints, getStudentCheckpoints, termsOf, COLLECTION } from "./checkpoint-service.js?v=2026-11-21-course-codes-1";
 import { mountPlanCard } from "./checkpoint-plan-ui.js?v=2026-11-21-course-codes-1";
 import { mountZeroReview } from "./checkpoint-zeros-ui.js?v=2026-11-21-course-codes-1";
-import { buildStudentReport, sendStudentReport, downloadStudentReport, allCheckpointRecords } from "./checkpoint-send.js?v=2026-11-21-course-codes-1";
-import { buildBulkPackage, applyBulkResult } from "./checkpoint-bulk.js?v=2026-11-23-bulk-result-1";
+import { buildStudentReport, fillCodesFromSchedule, sendStudentReport, downloadStudentReport, allCheckpointRecords } from "./checkpoint-send.js?v=2026-11-29-student-codes-1";
+import { buildBulkPackage, applyBulkResult } from "./checkpoint-bulk.js?v=2026-11-29-student-codes-1";
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (v) => (v == null ? "—" : `${formatPct(v)}٪`);
@@ -53,8 +53,8 @@ export async function renderStudentCheckpointsCard(root, student) {
     return;
   }
   let term = terms[terms.length - 1];
-  const draw = () => {
-    const comparison = compareCheckpoints(records, term);
+  const draw = async () => {
+    const comparison = await fillCodesFromSchedule(compareCheckpoints(records, term), student);
     const sentAt = comparison.second?.reportSentAt || comparison.first?.reportSentAt;
     root.innerHTML = `<div class="card" style="margin-bottom:16px;">
       <div class="card-head">
