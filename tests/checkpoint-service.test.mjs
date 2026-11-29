@@ -88,13 +88,13 @@ test('parentMessage picks the tier from the latest checkpoint', () => {
 test('missingSectionCourses lists section courses the student has no grade in', async () => {
   const { missingSectionCourses } = await import('../src/modules/grades/checkpoint-service.js');
   const rec = (id, names) => ({ id, section: 'س1', term: 'ت', checkpoint: 1, subjects: names.map((name) => ({ name, code: '', pct: 50 })) });
-  const me = rec('me', ['الرسم الفني', 'اللغة العربية']);
-  const all = [me, rec('a', ['الرسم الفني', 'اللغة العربية', 'العلوم', 'الرياضيات']), rec('b', ['الرسم الفني', 'اللغة العربية', 'العلوم', 'الرياضيات']), rec('c', ['الرسم الفني', 'العلوم', 'نادر'])];
+  const me = rec('me', ['الرسم التقني', 'اللغة العربية']);
+  const all = [me, rec('a', ['الرسم التقني', 'اللغة العربية', 'العلوم', 'الرياضيات']), rec('b', ['الرسم التقني', 'اللغة العربية', 'العلوم', 'الرياضيات']), rec('c', ['الرسم التقني', 'العلوم', 'نادر'])];
   assert.deepEqual(missingSectionCourses(all, me).map((m) => m.name).sort(), ['الرياضيات', 'العلوم']);
 });
 
 test('parentMessage mentions courses the student was absent from', () => {
-  const c = { firstAvg: 18, subjects: [{ name: 'الرسم الفني', first: { pct: 0 } }, { name: 'اللغة العربية', first: { pct: 36 } }, { name: 'العلوم', first: { status: 'absent', missing: true, pct: null } }] };
+  const c = { firstAvg: 18, subjects: [{ name: 'الرسم التقني', first: { pct: 0 } }, { name: 'اللغة العربية', first: { pct: 36 } }, { name: 'العلوم', first: { status: 'absent', missing: true, pct: null } }] };
   const m = parentMessage(c);
   assert.equal(m.level, 'low');
   assert.match(m.lines[0], /تغيّب عن الوقفة التقويمية في: العلوم/);
@@ -106,4 +106,13 @@ test('missingSectionCourses ignores the same course under another code', async (
   const me = rec('me', [['اللغة الإنجليزية', 'انج 811'], ['المواد التجارية (محا 803)', '']]);
   const all = [me, rec('a', [['اللغة الإنجليزية', 'انج 801'], ['المواد التجارية (قصد 805)', '']]), rec('b', [['اللغة الإنجليزية', 'انج 801'], ['المواد التجارية (قصد 805)', '']])];
   assert.deepEqual(missingSectionCourses(all, me), []);
+});
+
+test('old course name «الرسم الفني» is imported as «الرسم التقني»', () => {
+  const rows = [
+    ['م', 'الرقم الأكاديمي', 'اسم الطالب', 'الرسم الفني'],
+    [1, '2025001', 'أحمد علي', 8],
+  ];
+  const parsed = parseCheckpointRows(rows);
+  assert.equal(parsed.get('2025001').subjects[0].name, 'الرسم التقني');
 });

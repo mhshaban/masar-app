@@ -39,25 +39,25 @@ test("session log add and clear", () => {
 });
 
 test("zero review: correct, confirm, absent", () => {
-  const rec = { id: "r", term: "T", checkpoint: 1, studentId: "1", subjects: [sub("الرسم الفني", 0, 10), sub("الرياضيات", 20)] };
+  const rec = { id: "r", term: "T", checkpoint: 1, studentId: "1", subjects: [sub("الرسم التقني", 0, 10), sub("الرياضيات", 20)] };
   assert.equal(listZeroEntries([rec], { term: "T" }).length, 1);
-  const fixed = resolveZero(rec, "الرسم الفني", { type: "score", score: "8" });
+  const fixed = resolveZero(rec, "الرسم التقني", { type: "score", score: "8" });
   assert.equal(fixed.subjects[0].pct, 80);
   assert.equal(fixed.averagePct, 80);
-  const conf = resolveZero(rec, "الرسم الفني", { type: "confirm" });
+  const conf = resolveZero(rec, "الرسم التقني", { type: "confirm" });
   assert.equal(listZeroEntries([conf], { term: "T" }).length, 0);
-  assert.equal(resolveZero(rec, "الرسم الفني", { type: "absent" }).subjects[0].status, "absent");
-  assert.throws(() => resolveZero(rec, "الرسم الفني", { type: "score", score: "11" }));
+  assert.equal(resolveZero(rec, "الرسم التقني", { type: "absent" }).subjects[0].status, "absent");
+  assert.throws(() => resolveZero(rec, "الرسم التقني", { type: "score", score: "11" }));
 });
 
 test("absent list includes absences and unrecorded section courses; scoring removes them", async () => {
   const { listAbsentEntries, setAbsentScore } = await import("../src/modules/grades/checkpoint-service.js");
   const mk = (id, subs) => ({ id, studentId: id, studentName: id, section: "س", term: "T", checkpoint: 1, subjects: subs });
-  const absent = { name: "الرسم الفني", code: "", score: null, maxScore: 10, pct: null, status: "absent" };
+  const absent = { name: "الرسم التقني", code: "", score: null, maxScore: 10, pct: null, status: "absent" };
   const me = mk("me", [absent, sub("العربية", 20)]);
-  const peers = [mk("p1", [sub("الرسم الفني", 8, 10), sub("العربية", 20), sub("العلوم", 15)]), mk("p2", [sub("الرسم الفني", 8, 10), sub("العربية", 20), sub("العلوم", 15)])];
+  const peers = [mk("p1", [sub("الرسم التقني", 8, 10), sub("العربية", 20), sub("العلوم", 15)]), mk("p2", [sub("الرسم التقني", 8, 10), sub("العربية", 20), sub("العلوم", 15)])];
   const list = listAbsentEntries([me, ...peers], { term: "T" });
-  assert.deepEqual(list.map((e) => [e.kind, e.subject.name]).sort(), [["absent", "الرسم الفني"], ["missing", "العلوم"]]);
+  assert.deepEqual(list.map((e) => [e.kind, e.subject.name]).sort(), [["absent", "الرسم التقني"], ["missing", "العلوم"]]);
   let r = setAbsentScore(me, list.find((e) => e.kind === "absent"), "7");
   assert.equal(r.subjects[0].pct, 70);
   r = setAbsentScore(r, list.find((e) => e.kind === "missing"), "20");

@@ -25,7 +25,7 @@ const CHECKPOINT_PREFIXES = new Set([...Object.keys(NAME_FAMILIES), "انج", "�
 
 const EXTRA_NAMES = {
   طاق: "العلوم", حيا: "العلوم", علم: "العلوم", ماك: "الكهرباء", جود: "الجودة", قصد: "الاقتصاد", مال: "الخدمات المالية",
-  اخر: "مقرر اختياري", بيع: "البيع بالتجزئة واللوجستيات", رسم: "الرسم الفني",
+  اخر: "مقرر اختياري", بيع: "البيع بالتجزئة واللوجستيات", رسم: "الرسم التقني",
 };
 const NAME_BY_CODE = new Map();
 const NAME_BY_PREFIX = new Map(Object.entries(EXTRA_NAMES));
