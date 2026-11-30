@@ -2,7 +2,9 @@ import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polis
 import {
   CASE_CATEGORIES, listCases, getCase, createCase, updateCase, closeCase, reopenCase, removeCase,
   listSessions, addSession, removeSession, listCandidates, getCaseStats,
-} from "./guidance-service.js?v=2026-10-06-session-stats-1";
+} from "./guidance-service.js?v=2026-11-30-discipline-1";
+import { policyByNo, policyLabel, excuseDelay, EXCUSE_DEADLINE_DAYS } from "../discipline/discipline-policies.js?v=2026-11-30-discipline-1";
+import { DP_STYLES, policyOptions, policyActionsMarkup, renderPoliciesReference } from "../discipline/discipline-ui.js?v=2026-11-30-discipline-1";
 import { getStudent } from "../students/students-service.js";
 import { mountStudentPicker } from "../shared/student-picker.js?v=2026-10-01-avg-decimals-1";
 import { loadAcademicFlagsMap, studentQuickInfo, studentQuickCard } from "../shared/student-quick-info.js?v=2026-10-01-avg-decimals-1";
@@ -15,6 +17,40 @@ function esc(str) {
   return String(str ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   }[c]));
+}
+
+const BEHAVIORAL = "سلوكية";
+const selectStyle = "padding:9px 12px; border-radius:9px; border:1px solid var(--border); font-family:inherit; font-size:13px; background:var(--surface); color:inherit;";
+
+// قائمة البند المخالَف + معاينة إجراءاته: تظهر فقط عند اختيار الفئة "سلوكية".
+function policyPickerMarkup(selected = "", visible = false) {
+  return `<div class="dp-policy-wrap" ${visible ? "" : "hidden"}>
+    <select name="policyNo" aria-label="البند المخالَف من سياسات الانضباط" style="${selectStyle} width:100%;">${policyOptions(selected)}</select>
+    <div class="dp-policy-preview" style="margin-top:8px;">${selected ? policyActionsMarkup(selected) : ""}</div>
+  </div>`;
+}
+
+function wirePolicyPicker(form) {
+  const wrap = form.querySelector(".dp-policy-wrap");
+  const category = form.querySelector('[name="category"]');
+  const select = form.querySelector('[name="policyNo"]');
+  const preview = form.querySelector(".dp-policy-preview");
+  category.addEventListener("change", () => { wrap.hidden = category.value !== BEHAVIORAL; });
+  select.addEventListener("change", () => {
+    preview.innerHTML = select.value ? policyActionsMarkup(select.value) : "";
+    const title = form.querySelector('[name="title"]');
+    const p = policyByNo(select.value);
+    if (p && title && !title.value.trim()) title.value = `مخالفة: ${p.title}`;
+  });
+}
+
+function excusePill(session) {
+  if (!session.absenceDate) return "";
+  const d = excuseDelay(session.absenceDate, session.date);
+  if (!d) return "";
+  return d.late
+    ? `<span class="pill pill-critical" title="تجاوز مهلة ${EXCUSE_DEADLINE_DAYS} أيام من تاريخ الغياب">عذر متأخر · ${d.days} أيام</span>`
+    : `<span class="pill pill-success">عذر ضمن المهلة · ${d.days} ${d.days === 1 ? "يوم" : "أيام"}</span>`;
 }
 
 function statusPill(status) {
@@ -33,6 +69,7 @@ async function exportCasesExcel(cases) {
     "اسم الطالب": c.studentName || c.studentId || "",
     "الرقم الأكاديمي": c.studentId || "",
     "الفئة": c.category || "",
+    "البند المخالَف": c.policyNo ? policyLabel(c.policyNo) : "",
     "العنوان": c.title || "",
     "الحالة": CASE_STATUS_LABELS[c.status] || c.status || "",
     "تاريخ الفتح": c.openedDate || "",
@@ -121,7 +158,7 @@ async function renderCandidates(root, onOpenNewCase) {
 
 async function renderNewCaseForm(root, prefill, onCreated) {
   const flagsMap = await loadAcademicFlagsMap();
-  root.innerHTML = `
+  root.innerHTML = `${DP_STYLES}
     <div class="card">
       <h2>حالة إرشادية جديدة</h2>
       <div id="new-case-picker"></div>
@@ -134,6 +171,7 @@ async function renderNewCaseForm(root, prefill, onCreated) {
           </select>
           <input name="title" placeholder="عنوان مختصر للحالة" style="flex:1; min-width:200px; padding:9px 12px; border-radius:9px; border:1px solid var(--border); font-family:inherit; font-size:13px; background:var(--surface); color:inherit;">
         </div>
+        ${policyPickerMarkup("", false)}
         <textarea name="notes" rows="2" placeholder="ملاحظات أولية (اختياري)" style="padding:9px 12px; border-radius:9px; border:1px solid var(--border); font-family:inherit; font-size:13px; background:var(--surface); color:inherit; resize:vertical;">${esc(prefill?.reason) || ""}</textarea>
         <div><button class="btn btn-primary" type="submit">فتح الحالة</button></div>
       </form>
@@ -149,6 +187,7 @@ async function renderNewCaseForm(root, prefill, onCreated) {
     },
   });
 
+  wirePolicyPicker(root.querySelector("#new-case-form"));
   root.querySelector("#new-case-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!selected) { notify("اختر طالبًا من نتائج البحث أولًا"); return; }
@@ -161,6 +200,7 @@ async function renderNewCaseForm(root, prefill, onCreated) {
         title: form.title.value,
         notes: form.notes.value,
         source: prefill ? "grades-flag" : "manual",
+        policyNo: form.policyNo.value,
       });
       await onCreated();
     } catch (err) {
@@ -183,7 +223,7 @@ async function renderCasesTable(root, onOpen) {
           ${cases.map((c) => `
             <tr data-id="${esc(c.id)}">
               <td>${esc(c.studentName) || esc(c.studentId)}</td>
-              <td>${esc(c.category)}</td>
+              <td>${esc(c.category)}${c.policyNo && policyByNo(c.policyNo) ? `<div class="hint">بند ${esc(policyLabel(c.policyNo))}</div>` : ""}</td>
               <td>${statusPill(c.status)}</td>
               <td class="num">${esc(c.openedDate) || "—"}</td>
             </tr>
@@ -216,6 +256,15 @@ async function renderSessions(root, caseId, refreshDetail) {
           <input id="case-session-next" name="nextStep" style="width:100%; padding:9px 12px; border-radius:9px; border:1px solid var(--border); font-family:inherit; font-size:13px; background:var(--surface); color:inherit;">
         </div>
         <button class="btn btn-primary" type="submit">إضافة جلسة</button>
+        <div style="flex-basis:100%; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <label class="hint" style="display:flex; gap:6px; align-items:center;"><input type="checkbox" id="case-session-excuse"> استلام عذر غياب</label>
+          <span id="case-session-excuse-fields" style="display:none; gap:8px; align-items:center; flex-wrap:wrap;">
+            <label class="hint" for="case-session-absence">تاريخ الغياب</label>
+            <input id="case-session-absence" name="absenceDate" type="date" style="padding:7px 10px; border-radius:9px; border:1px solid var(--border); font-family:inherit; font-size:13px; background:var(--surface); color:inherit;">
+            <span class="hint">تاريخ الجلسة = تاريخ تسليم العذر (المهلة ${EXCUSE_DEADLINE_DAYS} أيام)</span>
+            <span id="case-session-excuse-check"></span>
+          </span>
+        </div>
       </form>
       ${sessions.length ? `
         <ul class="plain">
@@ -223,8 +272,9 @@ async function renderSessions(root, caseId, refreshDetail) {
             <li class="row-item" data-session-id="${esc(s.id)}">
               <div class="body">
                 <div class="title">${esc(s.note)}</div>
-                <div class="meta">${s.nextStep ? `الخطوة التالية: ${esc(s.nextStep)}` : ""}</div>
+                <div class="meta">${s.absenceDate ? `عذر غياب يوم ${esc(s.absenceDate)} · سُلِّم ${esc(s.date)}${s.nextStep ? " · " : ""}` : ""}${s.nextStep ? `الخطوة التالية: ${esc(s.nextStep)}` : ""}</div>
               </div>
+              ${excusePill(s)}
               <span class="pill pill-neutral">${esc(s.date) || "—"}</span>
               <button class="link-btn" data-remove-session="${esc(s.id)}" style="color:var(--critical);">حذف</button>
             </li>
@@ -234,11 +284,30 @@ async function renderSessions(root, caseId, refreshDetail) {
     </div>
   `;
 
-  root.querySelector("#session-form").addEventListener("submit", async (e) => {
+  const sessionForm = root.querySelector("#session-form");
+  const excuseBox = sessionForm.querySelector("#case-session-excuse");
+  const excuseFields = sessionForm.querySelector("#case-session-excuse-fields");
+  const excuseCheck = sessionForm.querySelector("#case-session-excuse-check");
+  const today = () => new Date().toISOString().slice(0, 10);
+  const updateExcuseCheck = () => {
+    const d = excuseBox.checked ? excuseDelay(sessionForm.absenceDate.value, sessionForm.date.value || today()) : null;
+    excuseCheck.innerHTML = !d ? "" : d.invalid ? '<span class="pill pill-critical">تاريخ الغياب بعد تاريخ التسليم</span>' : excusePill({ absenceDate: sessionForm.absenceDate.value, date: sessionForm.date.value || today() });
+  };
+  excuseBox.addEventListener("change", () => {
+    excuseFields.style.display = excuseBox.checked ? "inline-flex" : "none";
+    if (excuseBox.checked && !sessionForm.note.value.trim()) sessionForm.note.value = "استلام عذر غياب";
+    updateExcuseCheck();
+  });
+  sessionForm.absenceDate.addEventListener("input", updateExcuseCheck);
+  sessionForm.date.addEventListener("input", updateExcuseCheck);
+  sessionForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const form = e.target;
+    if (excuseBox.checked && !form.absenceDate.value) { notify("اكتب تاريخ الغياب"); return; }
     try {
-      await addSession(caseId, { date: form.date.value, note: form.note.value, nextStep: form.nextStep.value });
+      const d = excuseBox.checked ? excuseDelay(form.absenceDate.value, form.date.value || today()) : null;
+      await addSession(caseId, { date: form.date.value, note: form.note.value, nextStep: form.nextStep.value, absenceDate: excuseBox.checked ? form.absenceDate.value : "" });
+      if (d?.late) notify(`تنبيه: العذر سُلِّم بعد ${d.days} أيام من تاريخ الغياب — تجاوز مهلة ${EXCUSE_DEADLINE_DAYS} أيام`);
       await refreshDetail();
     } catch (err) {
       notify(err.message);
@@ -267,6 +336,7 @@ function caseDetailPrintMarkup(item, sessions) {
           <tr><th>الطالب</th><td>${esc(item.studentName) || esc(item.studentId)}</td><th>الفئة</th><td>${esc(item.category) || "—"}</td></tr>
           <tr><th>الحالة</th><td>${esc(CASE_STATUS_LABELS[item.status] || item.status)}</td><th>تاريخ الفتح</th><td>${esc(item.openedDate) || "—"}</td></tr>
           ${item.closedDate ? `<tr><th>تاريخ الإغلاق</th><td colspan="3">${esc(item.closedDate)}</td></tr>` : ""}
+          ${item.policyNo && policyByNo(item.policyNo) ? `<tr><th>البند المخالَف</th><td colspan="3">${esc(policyLabel(item.policyNo))}</td></tr>` : ""}
         </table></div>
       </div>
     </td></tr></thead>
@@ -275,7 +345,7 @@ function caseDetailPrintMarkup(item, sessions) {
       <div class="card"><h2>جلسات المتابعة</h2>
         <div class="tablewrap"><table>
           <thead><tr><th>التاريخ</th><th>ملاحظة الجلسة</th><th>الخطوة التالية</th></tr></thead>
-          <tbody>${sessions.length ? sessions.map((s) => `<tr><td>${esc(s.date) || "—"}</td><td>${esc(s.note)}</td><td>${esc(s.nextStep) || "—"}</td></tr>`).join("") : '<tr><td colspan="3">لا توجد جلسات مسجَّلة</td></tr>'}</tbody>
+          <tbody>${sessions.length ? sessions.map((s) => `<tr><td>${esc(s.date) || "—"}</td><td>${esc(s.note)}${s.absenceDate ? ` (عذر غياب يوم ${esc(s.absenceDate)}${excuseDelay(s.absenceDate, s.date)?.late ? " — متأخر عن المهلة" : ""})` : ""}</td><td>${esc(s.nextStep) || "—"}</td></tr>`).join("") : '<tr><td colspan="3">لا توجد جلسات مسجَّلة</td></tr>'}</tbody>
         </table></div>
       </div>
     </td></tr></tbody>
@@ -340,7 +410,9 @@ async function renderCaseDetail(container, id, onBack, onGoto, editMode = false)
         <button class="btn btn-ghost" id="case-delete" style="color:var(--critical);">حذف</button>
       </div>
     </div>
+    ${DP_STYLES}
     ${student ? studentQuickCard(student, studentQuickInfo(student, flagsMap)) : ""}
+    ${!editMode && item.category === BEHAVIORAL && item.policyNo && policyByNo(item.policyNo) ? `<div class="card" style="margin-bottom:16px;">${policyActionsMarkup(item.policyNo)}<div style="margin-top:8px;"><button class="link-btn" id="case-open-policy">عرض نص البند كاملًا</button></div></div>` : ""}
     ${student && onGoto ? '<div style="margin:-8px 0 16px;"><button class="link-btn" id="case-open-profile">فتح ملف الطالب</button></div>' : ""}
     ${editMode ? `
       <div class="card" style="margin-bottom:16px;">
@@ -352,6 +424,7 @@ async function renderCaseDetail(container, id, onBack, onGoto, editMode = false)
             </select>
             <input name="title" value="${esc(item.title || "")}" placeholder="عنوان مختصر للحالة" style="flex:1; min-width:200px; padding:9px 12px; border-radius:9px; border:1px solid var(--border); font-family:inherit; font-size:13px; background:var(--surface); color:inherit;">
           </div>
+          ${policyPickerMarkup(item.policyNo || "", item.category === BEHAVIORAL)}
           <textarea name="notes" rows="3" placeholder="ملاحظات" style="padding:9px 12px; border-radius:9px; border:1px solid var(--border); font-family:inherit; font-size:13px; background:var(--surface); color:inherit; resize:vertical;">${esc(item.notes || "")}</textarea>
           <div style="display:flex; gap:8px;"><button class="btn btn-primary" type="submit">حفظ</button><button class="btn btn-ghost" type="button" id="case-edit-cancel">إلغاء</button></div>
         </form>
@@ -368,14 +441,21 @@ async function renderCaseDetail(container, id, onBack, onGoto, editMode = false)
   const reopenBtn = container.querySelector("#case-reopen");
   if (reopenBtn) reopenBtn.addEventListener("click", async () => { await reopenCase(id); await refresh(); });
   container.querySelector("#case-edit").addEventListener("click", () => renderCaseDetail(container, id, onBack, onGoto, true));
+  container.querySelector("#case-open-policy")?.addEventListener("click", () => {
+    renderPoliciesReference(container, { onBack: refresh, highlightNo: item.policyNo });
+    const back = container.querySelector("#dp-back");
+    if (back) back.lastChild.textContent = "رجوع للحالة";
+  });
   const editForm = container.querySelector("#case-edit-form");
   if (editForm) {
+    wirePolicyPicker(editForm);
     container.querySelector("#case-edit-cancel").addEventListener("click", () => refresh());
     editForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const form = e.target;
       try {
-        await updateCase(id, { category: form.category.value, title: form.title.value.trim(), notes: form.notes.value });
+        const policyNo = form.category.value === BEHAVIORAL && form.policyNo.value ? Number(form.policyNo.value) : null;
+        await updateCase(id, { category: form.category.value, title: form.title.value.trim(), notes: form.notes.value, policyNo });
         await refresh();
       } catch (err) { notify(err.message); }
     });
@@ -414,7 +494,7 @@ export async function mountCasesView(container, options = {}) {
   container.innerHTML = `
     <div class="topbar">
       <div><h1>الجلسات والمقابلات الإرشادية</h1></div>
-      <div class="forms-actions"><button class="btn btn-ghost" id="cases-export-excel-btn">تصدير Excel</button><button class="btn btn-ghost" id="cases-export-btn">تصدير Word</button></div>
+      <div class="forms-actions"><button class="btn btn-ghost" id="cases-policies-btn">سياسات الانضباط</button><button class="btn btn-ghost" id="cases-export-excel-btn">تصدير Excel</button><button class="btn btn-ghost" id="cases-export-btn">تصدير Word</button></div>
     </div>
     <div id="cases-stats" class="grid g3" style="margin-bottom:16px;"></div>
     <div id="cases-new-form" style="margin-bottom:16px;"></div>
@@ -437,6 +517,13 @@ export async function mountCasesView(container, options = {}) {
     <div class="card stat"><div class="label">الحالات المفتوحة</div><div class="value">${stats.openCount}</div></div>`;
   await renderCasesTable(container.querySelector("#cases-table"), openDetail);
   await renderCandidates(container.querySelector("#cases-candidates"), showNewForm);
+
+  container.querySelector("#cases-policies-btn").addEventListener("click", () => {
+    renderPoliciesReference(container, {
+      onBack: () => mountCasesView(container, { onGoto }),
+      onPledges: onGoto ? () => onGoto("forms", { tab: "pledges" }) : null,
+    });
+  });
 
   container.querySelector("#cases-export-btn").addEventListener("click", async () => {
     const cases = await listCases();
