@@ -5,7 +5,7 @@ import { ensureHtml2Pdf } from "../../services/vendor-loader.js?v=2026-11-18-che
 import { get, save, list as listAll } from "../../services/cloud-runtime.js";
 import { getStudentAcademicSummary } from "./term-progress-service.js?v=2026-09-24-no-synthetic-terms-1";
 import { COLLECTION, compareCheckpoints, getStudentCheckpoints, missingSectionCourses } from "./checkpoint-service.js?v=2026-11-21-course-codes-1";
-import { buildAchievementReportHtml, emailSubject, emailBody, emailHtml, reportFileName } from "./checkpoint-report.js?v=2026-11-21-course-codes-1";
+import { buildAchievementReportHtml, emailSubject, emailBody, emailHtml, reportFileName } from "./checkpoint-report.js?v=2026-11-30-one-page-1";
 import { buildEml } from "./checkpoint-eml.js?v=2026-11-21-course-codes-1";
 import { scheduleCourseRows, fillMissingCodes } from "./checkpoint-schedule.js?v=2026-11-21-course-codes-1";
 import { logAuditEvent } from "../audit/audit-service.js?v=2026-09-04-audit-1";
@@ -128,8 +128,36 @@ async function renderReportCanvas(html, width = 760, scale = 2) {
   return canvas;
 }
 
+// مساحة الطباعة في A4 بعد الهوامش (6 مم من كل جهة): 198 × 285 مم.
+const PAGE_W_MM = 198;
+const PAGE_H_MM = 285;
+
+// التقرير صفحة وحدة دائمًا: إذا كانت الصورة أطول من صفحة A4، تُوسَّع الصورة
+// بهامش أبيض على الجانبين حتى تصير بنسبة الصفحة، فيصغر التقرير قليلًا ويبقى
+// كاملًا في صفحة واحدة (html2pdf يملأ العرض ثم يقسم الطول على الصفحات).
+export function fitCanvasSize(width, height) {
+  const maxHeight = Math.floor(width * PAGE_H_MM / PAGE_W_MM);
+  if (height <= maxHeight) return { width, height, offsetX: 0 };
+  const fitted = Math.ceil(height * PAGE_W_MM / PAGE_H_MM) + 2;
+  return { width: fitted, height, offsetX: Math.floor((fitted - width) / 2) };
+}
+
+function fitCanvasToOnePage(canvas) {
+  const size = fitCanvasSize(canvas.width, canvas.height);
+  if (!size.offsetX) return canvas;
+  const out = document.createElement("canvas");
+  out.width = size.width;
+  out.height = size.height;
+  const ctx = out.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(canvas, size.offsetX, 0);
+  return out;
+}
+
 export async function reportPdfBlob(html) {
-  const [html2pdf, canvas] = await Promise.all([ensureHtml2Pdf(), renderReportCanvas(html)]);
+  const [html2pdf, raw] = await Promise.all([ensureHtml2Pdf(), renderReportCanvas(html)]);
+  const canvas = fitCanvasToOnePage(raw);
   return html2pdf().set({
     margin: [6, 6, 6, 6],
     image: { type: "jpeg", quality: 0.96 },
