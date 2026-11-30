@@ -123,3 +123,15 @@ test("fills the official template and keeps it a valid workbook", async () => {
   assert.match(read("xl/workbook.xml"), /fullCalcOnLoad="1"/);
   assert.equal(files.length, (await unzip(template)).length);
 });
+
+test("an action split over several rows: extra rows get their own ids and the action total is not copied to each", async () => {
+  const first = await saveRow({ sheet: "prep", group: "prep", actionId: "p1-a1", school: "أ", students: 150 });
+  const second = await saveRow({ sheet: "prep", group: "prep", actionId: "p1-a1", school: "ب" });
+  assert.equal(first.id, "act-p1-a1");
+  assert.notEqual(second.id, "act-p1-a1");
+  const stats = buildComprehensiveStats({ rows: await listRows(), entries, settings: {}, students: [] });
+  const prep = stats.byGroup("prep", "prep");
+  assert.equal(prep.length, 2);
+  assert.ok(prep.every((r) => r.linked));
+  assert.equal(stats.summary.prepStudents, 150, "the unnumbered row does not borrow the action's 51");
+});

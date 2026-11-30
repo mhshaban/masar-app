@@ -40,22 +40,21 @@ function rowsTable(sheet, rows) {
     </tr>`).join("")}</tbody></table></div>`;
 }
 
-function rowForm(sheet, row, entries, linkedIds) {
+function rowForm(sheet, row, entries) {
   const groups = GROUPS[sheet];
-  const available = entries.filter((e) => !linkedIds.has(e.id) || e.id === row?.actionId);
   return `<form class="card stats-row-form" style="display:flex;flex-direction:column;gap:10px;margin-top:12px;">
     <h3 style="margin:0;">${row?.id ? "تعديل صف" : "إضافة صف"}</h3>
     ${groups.length > 1 ? `<label class="hint">البند<select name="group" style="display:block;width:100%;margin-top:4px;">${groups.map((g) => `<option value="${g.key}" ${row?.group === g.key ? "selected" : ""}>${esc(g.label)}</option>`).join("")}</select></label>` : `<input type="hidden" name="group" value="${groups[0].key}">`}
     <label class="hint">ربط بإجراء من الخطة (اختياري، يُقرأ عدد الطلبة منه)
-      <select name="actionId" style="display:block;width:100%;margin-top:4px;" ${row?.id && row.actionId ? "disabled" : ""}>
+      <select name="actionId" style="display:block;width:100%;margin-top:4px;" ${String(row?.id || "").startsWith("act-") ? "disabled" : ""}>
         <option value="">بدون ربط (صف يدوي)</option>
-        ${available.map((e) => `<option value="${esc(e.id)}" ${row?.actionId === e.id ? "selected" : ""}>${esc(e.project_title)} — ${esc(String(e.action || "").slice(0, 90))}${e.progress?.participantsCount ? ` (${esc(e.progress.participantsCount)})` : ""}</option>`).join("")}
+        ${entries.map((e) => `<option value="${esc(e.id)}" ${row?.actionId === e.id ? "selected" : ""}>${esc(e.project_title)} — ${esc(String(e.action || "").slice(0, 90))}${e.progress?.participantsCount ? ` (${esc(e.progress.participantsCount)})` : ""}</option>`).join("")}
       </select></label>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
       ${FIELDS[sheet].map(([key, label, type]) => `<label class="hint" style="flex:${type === "text" ? 2 : 1};min-width:${type === "text" ? 220 : 120}px;">${esc(label)}
         <input name="${key}" type="${type}" ${type === "number" ? 'min="0"' : ""} value="${esc(row?.[key] ?? "")}" style="display:block;width:100%;margin-top:4px;"></label>`).join("")}
     </div>
-    ${row?.linked ? '<p class="hint" style="margin:0;">اترك عدد الطلبة فارغًا ليُقرأ تلقائيًا من الإجراء المرتبط.</p>' : ""}
+    <p class="hint" style="margin:0;">يمكن ربط أكثر من صف بنفس الإجراء (مثل صف لكل مدرسة). عدد الطلبة الفارغ يُقرأ من الإجراء فقط إذا كان مرتبطًا بصف واحد.</p>
     <div class="forms-actions"><button class="btn btn-primary" type="submit">حفظ</button><button class="btn btn-ghost" type="button" data-cancel>إلغاء</button></div>
   </form>`;
 }
@@ -151,12 +150,11 @@ export async function mountComprehensiveStatsView(container) {
     if (active === "centers") { content.innerHTML = centersHtml(settings, stats); wireSettings(); return; }
 
     const rows = stats.bySheet(active);
-    const linkedIds = new Set(stats.rows.filter((r) => r.actionId).map((r) => r.actionId));
     content.innerHTML = `<div class="card">
       <div class="forms-toolbar"><div><h2>${esc(SHEETS.find((s) => s.key === active).label)} (${rows.length})</h2><div class="hint">${esc(HINTS[active])}</div></div>
       <button class="btn btn-ghost" id="stats-add" type="button">إضافة صف</button></div>
       ${rowsTable(active, rows)}
-      <div id="stats-form-slot">${editing ? rowForm(active, editing, entries, linkedIds) : ""}</div>
+      <div id="stats-form-slot">${editing ? rowForm(active, editing, entries) : ""}</div>
     </div>
     ${active === "support" ? supportSettingsHtml(settings, stats, sessionCounts) : ""}`;
 
@@ -179,7 +177,7 @@ export async function mountComprehensiveStatsView(container) {
         e.preventDefault();
         const values = Object.fromEntries(new FormData(form).entries());
         try {
-          await saveRow({ ...(editing.id ? { id: editing.id, actionId: editing.actionId } : {}), ...values, actionId: editing.actionId || values.actionId || null, sheet: active });
+          await saveRow({ ...(editing.id ? { id: editing.id, actionId: editing.actionId } : {}), ...values, actionId: String(editing.id || "").startsWith("act-") ? editing.actionId : (values.actionId || null), sheet: active });
           editing = null;
           notify("تم حفظ الصف");
           render();
