@@ -18,7 +18,7 @@ export async function getCase(id) {
   return get("guidanceCases", id);
 }
 
-export async function createCase({ studentId, studentName, category, title, notes, source }) {
+export async function createCase({ studentId, studentName, category, title, notes, source, policyNo }) {
   if (!studentId) throw new Error("يجب اختيار الطالب أولًا");
   return save("guidanceCases", {
     studentId: String(studentId),
@@ -30,6 +30,8 @@ export async function createCase({ studentId, studentName, category, title, note
     closedDate: null,
     notes: notes || "",
     source: source || "manual",
+    // البند المخالَف من سياسات الانضباط (للحالات السلوكية فقط).
+    policyNo: category === "سلوكية" && policyNo ? Number(policyNo) : null,
   });
 }
 
@@ -74,13 +76,18 @@ export async function getCaseStats() {
   };
 }
 
-export async function addSession(caseId, { date, note, nextStep }) {
+// absenceDate: عند تسجيل استلام عذر غياب — تاريخ الغياب نفسه، وتاريخ
+// الجلسة = تاريخ تسليم العذر (يُقارنان بمهلة الأيام الثلاثة).
+export async function addSession(caseId, { date, note, nextStep, absenceDate }) {
   if (!note || !note.trim()) throw new Error("ملاحظة الجلسة مطلوبة");
+  const sessionDate = date || new Date().toISOString().slice(0, 10);
+  if (absenceDate && absenceDate > sessionDate) throw new Error("تاريخ الغياب بعد تاريخ تسليم العذر");
   return save("caseSessions", {
     caseId,
-    date: date || new Date().toISOString().slice(0, 10),
+    date: sessionDate,
     note: note.trim(),
     nextStep: nextStep ? nextStep.trim() : null,
+    ...(absenceDate ? { absenceDate } : {}),
   });
 }
 
