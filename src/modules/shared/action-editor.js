@@ -8,6 +8,16 @@
 import { notify, confirmDialog } from "./ui-states.js?v=2026-09-06-polish-1";
 import { updateAction, deleteAction } from "../department-plan/department-plan-service.js";
 import { saveProgress, addAttachmentLink, removeAttachment } from "../execution/execution-service.js";
+import { tagOptions, getActionTag, setActionTag } from "../stats/comprehensive-stats-service.js?v=2026-11-30-comprehensive-stats-1";
+
+function statsTagOptionsHtml() {
+  const bySheet = new Map();
+  for (const o of tagOptions()) {
+    if (!bySheet.has(o.sheet)) bySheet.set(o.sheet, []);
+    bySheet.get(o.sheet).push(o);
+  }
+  return [...bySheet].map(([sheet, options]) => `<optgroup label="${esc(sheet)}">${options.map((o) => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join("")}</optgroup>`).join("");
+}
 
 function esc(str) {
   return String(str ?? "").replace(/[&<>"']/g, (c) => ({
@@ -100,6 +110,13 @@ export function actionEditorHtml(entry, followUpOptions) {
         </select>
       </div>
       <div>
+        <label class="hint" style="display:block;margin-bottom:4px;">الإحصائية الشاملة (الورقة والبند في استمارة الإدارة)</label>
+        <select name="statsTag" data-initial="" style="width:100%; ${SMALL_FIELD_STYLE}">
+          <option value="">لا يُحسب في الإحصائية الشاملة</option>
+          ${statsTagOptionsHtml()}
+        </select>
+      </div>
+      <div>
         <label class="hint" style="display:block;margin-bottom:4px;">تقرير الفعالية</label>
         <textarea name="effectivenessReport" rows="3" placeholder="ما مدى فعالية هذا الإجراء؟ ماذا تحقق فعليًا؟" style="width:100%; ${SMALL_FIELD_STYLE} resize:vertical;">${esc(p.effectivenessReport ?? "")}</textarea>
       </div>
@@ -153,6 +170,9 @@ export async function saveActionEditor(entry, form) {
   const { actionPatch, progressPatch } = readActionEditorForm(form);
   await updateAction(entry.projectId, entry.no, actionPatch);
   await saveProgress(entry.id, progressPatch);
+  // ربط الإجراء ببند «الإحصائية الشاملة» يُحفظ فقط عند تغييره فعليًا.
+  const tag = form.statsTag;
+  if (tag && tag.value !== (tag.dataset?.initial ?? "")) await setActionTag(entry.id, tag.value);
 }
 
 // يبني النموذج ضمن root ويوصّل كل أحداثه (حفظ/إلغاء/حذف/مرفقات) داخليًا —
@@ -162,6 +182,11 @@ export async function saveActionEditor(entry, form) {
 export async function mountActionEditor(root, entry, followUpOptions, { onSaved, onDeleted, onCancel } = {}) {
   root.innerHTML = actionEditorHtml(entry, followUpOptions);
   const form = root.querySelector("form");
+  getActionTag(entry.id).then((value) => {
+    if (!form.statsTag) return;
+    form.statsTag.value = value;
+    form.statsTag.dataset.initial = value;
+  }).catch(() => {});
   const remount = () => mountActionEditor(root, entry, followUpOptions, { onSaved, onDeleted, onCancel });
 
   form.addEventListener("click", (e) => e.stopPropagation());
