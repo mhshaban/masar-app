@@ -108,7 +108,10 @@ export async function saveSettings(patch) {
 export async function saveRow(row) {
   const tag = parseTag(`${row.sheet}:${row.group}`);
   if (!tag) throw new Error("حدد الورقة والبند بالاستمارة.");
-  const id = row.id || (row.actionId ? actionRowId(row.actionId) : genRowId());
+  // أول صف لإجراء يأخذ المعرّف act-<id> (الذي يديره محرر الإجراء)، وأي صف
+  // إضافي لنفس الإجراء (مثل زيارة كل مدرسة) يأخذ معرّفًا مستقلًا.
+  let id = row.id;
+  if (!id) id = row.actionId && !(await get(COLLECTION, actionRowId(row.actionId))) ? actionRowId(row.actionId) : genRowId();
   const current = (await get(COLLECTION, id)) || {};
   const next = {
     ...current,
@@ -169,12 +172,16 @@ export function countSessionsByLevel({ sessions = [], cases = [], students = [] 
 // يبني كل أرقام الاستمارة من المصادر (دالة نقية، تُختبر بلا قاعدة بيانات).
 export function buildComprehensiveStats({ rows = [], settings = {}, entries = [], students = [], sessionCounts = { l1: 0, l2: 0, l3: 0 } }) {
   const entryById = new Map(entries.map((e) => [e.id, e]));
+  // إجراء موزَّع على أكثر من صف: عدد طلبته لا يُنسخ لكل صف (حتى لا يتكرر)،
+  // فكل صف يحتاج رقمه الخاص.
+  const rowsPerAction = new Map();
+  for (const r of rows) if (r.actionId) rowsPerAction.set(r.actionId, (rowsPerAction.get(r.actionId) || 0) + 1);
   const resolved = rows
     .filter((r) => parseTag(`${r.sheet}:${r.group}`))
     .filter((r) => !r.actionId || entryById.has(r.actionId))
     .map((r) => {
       const entry = r.actionId ? entryById.get(r.actionId) : null;
-      const actionStudents = entry ? num(entry.progress?.participantsCount) : null;
+      const actionStudents = entry && rowsPerAction.get(r.actionId) === 1 ? num(entry.progress?.participantsCount) : null;
       return {
         ...r,
         title: r.title || entry?.action || "",
