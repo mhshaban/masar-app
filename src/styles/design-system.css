@@ -71,6 +71,9 @@
     overflow-x: clip;
   }
   body { direction: rtl; }
+  /* حجز مكان شريط التمرير دائمًا: بدونه يختفي الشريط لحظة تبديل الصفحة
+     (المحتوى يُفرَّغ ثم يُعبَّأ) فيتحرك التخطيط كله والقائمة يمينًا ويسارًا. */
+  html { scrollbar-gutter: stable; }
 
   .standalone body { min-height: 100dvh; }
 
@@ -96,6 +99,10 @@
     top: 0;
     height: 100vh;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(247,245,239,0.25) transparent;
+    scrollbar-gutter: stable;
   }
   .brand {
     display: flex;
@@ -121,6 +128,7 @@
     text-align: right;
     width: 100%;
     opacity: 0.82;
+    line-height: 1.4;
   }
   .navitem svg { width: 19px; height: 19px; flex: 0 0 auto; }
   .navitem:hover { background: rgba(247,245,239,0.08); opacity: 1; }
