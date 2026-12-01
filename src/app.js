@@ -67,7 +67,7 @@ function showLoginScreen() {
     root.innerHTML = `
       <main class="login-screen" aria-labelledby="login-title">
         <form class="login-card" id="login-form" novalidate>
-          <div class="login-mark" aria-hidden="true">م</div>
+          <div class="login-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#c9a24a"/><g transform="translate(32 32) scale(.8) translate(-29 -31)"><circle cx="42" cy="38" r="8" fill="none" stroke="#14223d" stroke-width="6.5"/><path d="M35 42H16V19" fill="none" stroke="#14223d" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 24l8-9 8 9" fill="none" stroke="#14223d" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg></div>
           <h1 id="login-title">تسجيل الدخول</h1>
           <p class="login-sub">تابع أداء الطلبة، خطط الدعم، والحالات الأكاديمية من مساحة واحدة</p>
           ${sessionExpired ? `
@@ -187,7 +187,7 @@ function showPasswordRecoveryScreen() {
     root.innerHTML = `
       <main class="login-screen" aria-labelledby="recovery-title">
         <form class="login-card" id="recovery-form" novalidate>
-          <div class="login-mark" aria-hidden="true">م</div>
+          <div class="login-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#c9a24a"/><g transform="translate(32 32) scale(.8) translate(-29 -31)"><circle cx="42" cy="38" r="8" fill="none" stroke="#14223d" stroke-width="6.5"/><path d="M35 42H16V19" fill="none" stroke="#14223d" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 24l8-9 8 9" fill="none" stroke="#14223d" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg></div>
           <h1 id="recovery-title">تعيين كلمة مرور جديدة</h1>
           <p class="login-sub">اختر كلمة مرور قوية لا تقل عن 8 أحرف.</p>
           <div class="login-field">
@@ -228,7 +228,7 @@ function showPasswordRecoveryScreen() {
         await updateRecoveredPassword(password.value);
         root.innerHTML = `
           <main class="login-screen"><div class="login-card recovery-success" role="status">
-            <div class="login-mark" aria-hidden="true">م</div>
+            <div class="login-mark" aria-hidden="true"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#c9a24a"/><g transform="translate(32 32) scale(.8) translate(-29 -31)"><circle cx="42" cy="38" r="8" fill="none" stroke="#14223d" stroke-width="6.5"/><path d="M35 42H16V19" fill="none" stroke="#14223d" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 24l8-9 8 9" fill="none" stroke="#14223d" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/></g></svg></div>
             <h1>تم تحديث كلمة المرور</h1>
             <p>يمكنك الآن تسجيل الدخول باستخدام كلمة المرور الجديدة.</p>
             <button type="button" class="btn btn-primary" id="return-login">العودة لتسجيل الدخول</button>
