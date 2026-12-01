@@ -83,8 +83,8 @@ async function renderStats(root, jumpToAction) {
       </div>
     </div>
     <div id="plan-stats-detail"></div>
-    <div class="card" style="margin-bottom:20px;">
-      <h2>الإنجاز بحسب الخطة والمطلوب — لكل محور</h2>
+    <details class="card" style="margin-bottom:16px;">
+      <summary style="cursor:pointer;"><h2 style="display:inline;">الإنجاز بحسب الخطة والمطلوب — لكل محور</h2></summary>
       <p class="hint">عدد المشاريع والإجراءات المخطَّطة في كل محور من ملف الخطة الموحدة</p>
       <div class="tablewrap"><table>
         <thead><tr><th>المحور</th><th>عدد المشاريع</th><th>عدد الإجراءات</th></tr></thead>
@@ -94,7 +94,7 @@ async function renderStats(root, jumpToAction) {
           `).join("")}
         </tbody>
       </table></div>
-    </div>
+    </details>
   `;
 
   const detailRoot = root.querySelector("#plan-stats-detail");
@@ -454,16 +454,15 @@ export async function mountDepartmentPlanView(container) {
         <button class="btn btn-primary" id="plan-new-project-btn">+ مشروع جديد</button>
       </div>
     </div>
-    <div class="card" style="margin-bottom:16px;">
-      <label class="hint" for="plan-search-input" style="display:block; margin-bottom:6px;">بحث سريع عن إجراء (بنص الإجراء، المستهدف، المنفذ، أو المتابع) — يبحث بكل المحاور للوصول السريع للتعديل</label>
-      <input id="plan-search-input" type="search" placeholder="ابحث عن إجراء..." style="width:100%; box-sizing:border-box; padding:10px 12px; border-radius:9px; border:1px solid var(--border); font-family:inherit; font-size:13px; background:var(--surface); color:inherit;">
-      <div id="plan-search-results" style="margin-top:8px;"></div>
-    </div>
     <div id="plan-stats"></div>
-    <div class="chip-row" id="plan-view-mode">
-      <div class="chip on" data-view-mode="pillar">حسب المحور</div>
-      <div class="chip" data-view-mode="followup">حسب بند تقرير المتابعة</div>
+    <div class="plan-toolbar">
+      <div class="chip-row" id="plan-view-mode">
+        <div class="chip on" data-view-mode="pillar">حسب المحور</div>
+        <div class="chip" data-view-mode="followup">حسب بند تقرير المتابعة</div>
+      </div>
+      <input id="plan-search-input" type="search" placeholder="ابحث عن إجراء بنصه أو المستهدف أو المنفذ أو المتابع…" aria-label="بحث سريع عن إجراء">
     </div>
+    <div id="plan-search-results"></div>
     <div class="chip-row" id="plan-pillars"></div>
     <div id="plan-projects"></div>
   `;

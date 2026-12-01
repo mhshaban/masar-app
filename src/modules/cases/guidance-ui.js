@@ -1,8 +1,9 @@
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
+import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-page-layouts";
 import {
   CASE_CATEGORIES, listCases, getCase, createCase, updateCase, closeCase, reopenCase, removeCase,
-  listSessions, addSession, removeSession, listCandidates, getCaseStats,
-} from "./guidance-service.js?v=2026-11-30-discipline-1";
+  listSessions, listAllCaseSessions, addSession, removeSession, listCandidates, getCaseStats,
+} from "./guidance-service.js?v=2026-12-01-page-layouts";
 import { policyByNo, policyLabel, excuseDelay, EXCUSE_DEADLINE_DAYS } from "../discipline/discipline-policies.js?v=2026-11-30-discipline-1";
 import { DP_STYLES, policyOptions, policyActionsMarkup, renderPoliciesReference } from "../discipline/discipline-ui.js?v=2026-11-30-discipline-1";
 import { getStudent } from "../students/students-service.js";
@@ -210,7 +211,12 @@ async function renderNewCaseForm(root, prefill, onCreated) {
 }
 
 async function renderCasesTable(root, onOpen) {
-  const cases = await listCases();
+  const [cases, sessions] = await Promise.all([listCases(), listAllCaseSessions()]);
+  const lastByCase = new Map();
+  for (const session of sessions) {
+    const prev = lastByCase.get(session.caseId);
+    if (!prev || String(session.date || "") > String(prev.date || "")) lastByCase.set(session.caseId, session);
+  }
   if (!cases.length) {
     root.innerHTML = '<div class="card"><div class="empty">لا توجد حالات إرشادية بعد</div></div>';
     return;
@@ -218,16 +224,19 @@ async function renderCasesTable(root, onOpen) {
   root.innerHTML = `
     <div class="card">
       <div class="tablewrap"><table>
-        <thead><tr><th>الطالب</th><th>الفئة</th><th>الحالة</th><th>تاريخ الفتح</th></tr></thead>
+        <thead><tr><th>الطالب</th><th>عنوان الحالة</th><th>الفئة</th><th>الحالة</th><th>تاريخ الفتح</th><th>آخر جلسة</th><th>الخطوة التالية</th></tr></thead>
         <tbody>
-          ${cases.map((c) => `
+          ${cases.map((c) => { const last = lastByCase.get(c.id); return `
             <tr data-id="${esc(c.id)}">
               <td>${esc(c.studentName) || esc(c.studentId)}</td>
+              <td>${esc(c.title) || "—"}</td>
               <td>${esc(c.category)}${c.policyNo && policyByNo(c.policyNo) ? `<div class="hint">بند ${esc(policyLabel(c.policyNo))}</div>` : ""}</td>
               <td>${statusPill(c.status)}</td>
               <td class="num">${esc(c.openedDate) || "—"}</td>
+              <td class="num">${esc(last?.date) || "—"}</td>
+              <td>${esc(last?.nextStep) || "—"}</td>
             </tr>
-          `).join("")}
+          `; }).join("")}
         </tbody>
       </table></div>
     </div>
@@ -502,11 +511,12 @@ export async function mountCasesView(container, options = {}) {
     <div id="cases-candidates"></div>
   `;
 
+  let reveal = () => {};
   const showNewForm = (student, reason) => {
     renderNewCaseForm(container.querySelector("#cases-new-form"), student ? { student, reason } : null, async () => {
       await mountCasesView(container, { onGoto });
     });
-    if (student) container.querySelector("#cases-new-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (student) reveal();
   };
 
   showNewForm(prefillStudent, null);
@@ -517,6 +527,7 @@ export async function mountCasesView(container, options = {}) {
     <div class="card stat"><div class="label">الحالات المفتوحة</div><div class="value">${stats.openCount}</div></div>`;
   await renderCasesTable(container.querySelector("#cases-table"), openDetail);
   await renderCandidates(container.querySelector("#cases-candidates"), showNewForm);
+  reveal = applyListFirst(container, { prefix: "cases", newLabel: "+ حالة جديدة", listLabel: "الحالات", candidatesLabel: "مقترحون من الدرجات", openNew: !!prefillStudent });
 
   container.querySelector("#cases-policies-btn").addEventListener("click", () => {
     renderPoliciesReference(container, {

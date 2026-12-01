@@ -127,11 +127,13 @@ function readSettingsForm(form, settings) {
 }
 
 export async function mountComprehensiveStatsView(container) {
-  let active = "support";
+  let active = "summary";
+  // الملخص أول تبويب في الشاشة (ترتيب SHEETS نفسه يبقى كما هو لملف Excel).
+  const UI_SHEETS = [...SHEETS.filter((x) => x.key === "summary"), ...SHEETS.filter((x) => x.key !== "summary")];
   let editing = null; // null | {} (جديد) | row
   container.innerHTML = `<div class="topbar"><div><h1>الإحصائية الشاملة</h1><div class="sub">استمارة إدارة العمليات التعليمية: كل فعالية مسجلة في مسار تُحدَّد ورقتها وبندها، ثم تُصدَّر الاستمارة معبأة بصيغتها الرسمية.</div></div>
     <div><button class="btn btn-primary" id="stats-export" type="button">تصدير الاستمارة Excel</button></div></div>
-    <div class="tabs" role="tablist">${SHEETS.map((s) => `<button class="tab${s.key === active ? " active" : ""}" data-tab="${s.key}">${s.label}</button>`).join("")}</div>
+    <div class="tabs" role="tablist">${UI_SHEETS.map((s) => `<button class="tab${s.key === active ? " active" : ""}" data-tab="${s.key}">${s.label}</button>`).join("")}</div>
     <div id="stats-content">${loadingHtml()}</div>`;
   const content = container.querySelector("#stats-content");
   let data = null;

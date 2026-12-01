@@ -1,4 +1,5 @@
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
+import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-page-layouts";
 import { SESSION_TOPICS, listStudentsWithSessions, getStudentSessions, addSession, removeSession, listCandidates } from "./career-service.js";
 import { mountStudentPicker } from "../shared/student-picker.js?v=2026-10-01-avg-decimals-1";
 import { getStudent } from "../students/students-service.js";
@@ -271,14 +272,16 @@ export async function mountCareerView(container, options = {}) {
     <div id="career-candidates"></div>
   `;
 
+  let reveal = () => {};
   const showNewForm = (student) => {
     renderNewSessionForm(container.querySelector("#career-new-form"), student || null, async () => {
       await mountCareerView(container, { onGoto });
     });
-    if (student) container.querySelector("#career-new-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (student) reveal();
   };
 
   showNewForm(prefillStudent);
   await renderStudentsTable(container.querySelector("#career-table"), openDetail);
   await renderCandidates(container.querySelector("#career-candidates"), showNewForm);
+  reveal = applyListFirst(container, { prefix: "career", newLabel: "+ جلسة توجيه", listLabel: "الطلبة الذين لهم جلسات", candidatesLabel: "طلاب السنة النهائية بلا جلسة", openNew: !!prefillStudent });
 }

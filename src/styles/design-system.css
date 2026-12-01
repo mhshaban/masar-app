@@ -365,7 +365,7 @@
   .daily-dashboard .card { box-shadow: none; border-radius: 15px; }
   .daily-dashboard .daily-panel, .daily-dashboard .daily-stats .card { border-color: color-mix(in srgb, var(--border) 82%, var(--teal-700)); }
   .daily-stats { gap: 12px; }
-  .daily-stats .stat { min-height: 124px; justify-content: space-between; padding: 18px 19px; }
+  .daily-stats .stat { min-height: 112px; justify-content: flex-start; gap: 6px; padding: 16px 18px; }
   .daily-stats .stat .value { color: var(--brand); font-size: 33px; }
   .daily-stats .stat-warn .value { color: var(--warning); }
   .daily-stats .stat .label { color: var(--ink-600); }
@@ -895,3 +895,35 @@
 .plan-hub-body > .topbar { justify-content: flex-end; margin-top: -6px; }
 .plan-hub-body > .topbar h1, .plan-hub-body > .topbar .sub { display: none; }
 .plan-hub-body > .topbar > div:first-child:not(:has(button)) { display: none; }
+
+/* شاشات القوائم: تبويب القائمة/المقترحون + بحث في نفس السطر */
+.list-first-bar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+.list-first-bar .tabs { border-bottom: 0; margin-bottom: 0; }
+.list-first-search { flex: 0 1 280px; min-width: 180px; padding: 8px 12px; margin-bottom: 7px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: inherit; font-family: inherit; font-size: 13px; }
+.list-first-search[hidden] { display: none; }
+
+/* ملف الطالب: شريط ملخص وأزرار سريعة فوق التبويبات */
+.sp-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 14px; }
+.sp-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.sp-chip { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 5px 12px; font-size: 12.5px; color: var(--ink-2); }
+.sp-chip b { color: var(--brand); font-size: 14px; margin-inline-end: 3px; }
+.sp-chip.warn { background: var(--warning-bg); border-color: transparent; }
+.sp-chip.warn b { color: var(--warning); }
+.sp-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.sp-actions .btn { padding: 7px 12px; }
+
+/* أولويات اليوم: سطر واحد لأسباب كل طالب (النص الكامل في التلميح) */
+.daily-student-panel .row-item .meta { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* الدرجات: شريط بحث وفلترة فوق جدول التصنيف + تقسيم صفحات */
+.tier-toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.tier-toolbar input, .tier-toolbar select { padding: 8px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: inherit; font-family: inherit; font-size: 13px; }
+.tier-toolbar input { flex: 1 1 240px; }
+.tier-toolbar .link-btn { margin-inline-start: auto; }
+.pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 14px; }
+
+/* الخطة التنفيذية: طريقة العرض والبحث في شريط واحد تحت الأرقام */
+.plan-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; }
+.plan-toolbar .chip-row { margin-bottom: 0; }
+.plan-toolbar input { flex: 0 1 360px; min-width: 200px; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: inherit; font-family: inherit; font-size: 13px; }
+#plan-search-results:not(:empty) { margin-bottom: 14px; }

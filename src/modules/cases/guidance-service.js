@@ -59,6 +59,10 @@ export async function removeCase(id) {
   return remove("guidanceCases", id);
 }
 
+export async function listAllCaseSessions() {
+  return listAll("caseSessions");
+}
+
 export async function listSessions(caseId) {
   const sessions = await listAll("caseSessions");
   return sessions.filter((s) => s.caseId === caseId).sort((a, b) => (b.date || "").localeCompare(a.date || ""));

@@ -12,15 +12,15 @@ import {
 } from "./services/auth-service.js";
 
 const VIEW_LOADERS = {
-  dashboard: async () => (await import("./modules/dashboard/dashboard-ui.js?v=2026-10-16-followup-points-1")).mountDashboardView,
-  plan: async () => (await import("./modules/plan-hub/plan-hub-ui.js?v=2026-12-01-nav-reorg")).mountPlanHubView,
-  students: async () => (await import("./modules/students/students-ui.js?v=2026-11-30-one-page-1")).mountStudentsView,
+  dashboard: async () => (await import("./modules/dashboard/dashboard-ui.js?v=2026-12-01-page-layouts")).mountDashboardView,
+  plan: async () => (await import("./modules/plan-hub/plan-hub-ui.js?v=2026-12-01-page-layouts")).mountPlanHubView,
+  students: async () => (await import("./modules/students/students-ui.js?v=2026-12-01-page-layouts")).mountStudentsView,
   locations: async () => (await import("./modules/schedule/section-locations-ui.js?v=2026-10-14-section-visits-1")).mountSectionLocationsView,
-  grades: async () => (await import("./modules/grades/grades-ui.js?v=2026-11-30-one-page-1")).mountGradesView,
-  cases: async () => (await import("./modules/cases/guidance-ui.js?v=2026-12-01-nav-reorg")).mountCasesView,
-  support: async () => (await import("./modules/support/support-ui.js?v=2026-10-16-followup-points-1")).mountSupportView,
-  stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-11-30-comprehensive-stats-1")).mountComprehensiveStatsView,
-  career: async () => (await import("./modules/career/career-ui.js?v=2026-10-01-avg-decimals-1")).mountCareerView,
+  grades: async () => (await import("./modules/grades/grades-ui.js?v=2026-12-01-page-layouts")).mountGradesView,
+  cases: async () => (await import("./modules/cases/guidance-ui.js?v=2026-12-01-page-layouts")).mountCasesView,
+  support: async () => (await import("./modules/support/support-ui.js?v=2026-12-01-page-layouts")).mountSupportView,
+  stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-12-01-page-layouts")).mountComprehensiveStatsView,
+  career: async () => (await import("./modules/career/career-ui.js?v=2026-12-01-page-layouts")).mountCareerView,
   promoted: async () => (await import("./modules/promoted/promoted-ui.js?v=2026-09-30-followup-status-1")).mountPromotedView,
   forms: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountFormsView,
   events: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountFormsView,
@@ -297,6 +297,7 @@ if (navToggleBtn) {
 // لكل ضغطة تنقّل داخلية) — فقط عشان تبقى نفس الصفحة لو المستخدم عمل
 // تحديث (F5) للمتصفح، بدون بناء نظام توجيه كامل جديد غير موجود أصلًا.
 async function renderView(viewName, params = {}) {
+  const requestedView = viewName;
   if (VIEW_ALIASES[viewName]) [viewName, params] = [VIEW_ALIASES[viewName][0], { ...VIEW_ALIASES[viewName][1], ...params }];
   if (viewName === "forms" && FORMS_TAB_VIEW[params.tab]) viewName = FORMS_TAB_VIEW[params.tab];
   if (!VIEW_LOADERS[viewName]) viewName = "dashboard";
@@ -308,7 +309,7 @@ async function renderView(viewName, params = {}) {
     else b.removeAttribute("aria-current");
   });
   setActiveView(viewName);
-  history.replaceState(null, "", `#${viewName}`);
+  history.replaceState(null, "", `#${VIEW_ALIASES[requestedView] ? requestedView : viewName}`);
   main.setAttribute("aria-busy", "true");
   closeMobileNav();
   main.innerHTML = '<div class="empty view-loading" role="status">جارٍ تحميل الصفحة…</div>';

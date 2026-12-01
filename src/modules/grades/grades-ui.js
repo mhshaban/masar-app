@@ -144,30 +144,38 @@ function renderOverallClassification(root, achievement, needsSupport, onGoto) {
     <div class="grid g5" style="margin-bottom:16px;" id="tier-cards">
       ${FILTERS.map((f) => `<div class="card stat selectable${f.key === "" ? " on" : ""}" data-tier="${f.key}"><div class="label">${esc(f.label)}</div><div class="value"${f.key === "needs-support" ? ' style="color:var(--critical);"' : ""}>${f.key === "needs-support" ? needsSupport.length : f.key === "" ? achievement.length : counts[f.key]}</div></div>`).join("")}
     </div>
+    <div class="tier-toolbar">
+      <input type="search" id="tier-search" placeholder="ابحث بالاسم أو الشعبة أو المادة…" aria-label="بحث في الطلبة">
+      <select id="tier-level" aria-label="المستوى"><option value="">كل المستويات</option>${[...new Set(achievement.map((r) => r.level).filter(Boolean))].sort().map((l) => `<option value="${esc(l)}">${esc(l)}</option>`).join("")}</select>
+      <button class="link-btn" type="button" data-goto="support">فتح شاشة خطط الدعم</button>
+    </div>
     <div id="tier-table"></div>
 
-    <div class="card" style="margin-top:20px;">
-      <div class="card-head">
-        <h2>يحتاجون تدخل (دعم أكاديمي)</h2>
-        <button class="link-btn" data-goto="support">فتح شاشة خطط الدعم</button>
-      </div>
-      <p class="hint">المعدل العام أو إحدى المواد أقل من 50٪ — نفس القائمة المستخدمة لمرشّحي الحالات الإرشادية وخطط الدعم، فلا تختلف الأرقام بين الشاشات.</p>
-      <div id="needs-support-list"></div>
-    </div>
   `;
 
-  const drawTable = (tier) => {
-    const rows = tier === "needs-support" ? needsSupportRows
+  const PAGE_SIZE = 50;
+  let currentTier = "";
+  let page = 0;
+  const drawTable = (tier = currentTier) => {
+    if (tier !== currentTier) page = 0;
+    currentTier = tier;
+    const q = String(root.querySelector("#tier-search")?.value || "").trim();
+    const level = root.querySelector("#tier-level")?.value || "";
+    const rows = (tier === "needs-support" ? needsSupportRows
       : tier ? achievement.filter((r) => r.tier === tier)
-      : achievement;
+      : achievement).filter((r) => (!level || r.level === level)
+        && (!q || [r.studentName, r.section, r.level, r.academicId, ...(r.weakSubjects || []).map((w) => w.subject)].filter(Boolean).join(" ").includes(q)));
+    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    if (page >= pages) page = pages - 1;
+    const pageRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
     const filter = FILTERS.find((f) => f.key === tier) || FILTERS[0];
     root.querySelector("#tier-table").innerHTML = `
       <div class="card">
-        <div class="card-head"><h2>${esc(filter.label)}</h2><button class="btn btn-ghost" type="button" id="tier-export">تصدير القائمة (Excel)</button></div>
+        <div class="card-head"><h2>${esc(filter.label.replace(/\s*\(\d+\)$/, ""))} (${rows.length})</h2><button class="btn btn-ghost" type="button" id="tier-export">تصدير القائمة (Excel)</button></div>
         <div class="tablewrap"><table>
           <thead><tr><th>الطالب</th><th>الصف</th><th>أرقام التواصل</th><th>المعدل العام</th><th>التقدير</th><th>مواد ضعيفة (أقل من 50٪)</th></tr></thead>
           <tbody>
-            ${rows.map((r) => `
+            ${pageRows.map((r) => `
               <tr data-goto-student="${esc(r.studentId)}">
                 <td>${esc(r.studentName) || esc(r.studentId)}</td>
                 <td>${esc(r.level) || "—"} ${esc(r.section) || ""}</td>
@@ -179,8 +187,15 @@ function renderOverallClassification(root, achievement, needsSupport, onGoto) {
             `).join("")}
           </tbody>
         </table></div>
+        ${rows.length ? "" : '<div class="empty">لا يوجد طلبة مطابقون</div>'}
+        ${pages > 1 ? `<div class="pager"><button class="btn btn-ghost" type="button" data-page="-1" ${page === 0 ? "disabled" : ""}>السابق</button><span class="hint">صفحة ${page + 1} من ${pages}</span><button class="btn btn-ghost" type="button" data-page="1" ${page >= pages - 1 ? "disabled" : ""}>التالي</button></div>` : ""}
       </div>
     `;
+    root.querySelectorAll("#tier-table [data-page]").forEach((btn) => btn.addEventListener("click", () => {
+      page += Number(btn.dataset.page);
+      drawTable();
+      root.querySelector("#tier-table").scrollIntoView({ block: "start" });
+    }));
     root.querySelectorAll("#tier-table [data-goto-student]").forEach((row) => {
       row.addEventListener("click", () => onGoto && onGoto("students", { studentId: row.dataset.gotoStudent }));
     });
@@ -194,6 +209,8 @@ function renderOverallClassification(root, achievement, needsSupport, onGoto) {
     })));
   };
   drawTable("");
+  root.querySelector("#tier-search").addEventListener("input", () => { page = 0; drawTable(); });
+  root.querySelector("#tier-level").addEventListener("change", () => { page = 0; drawTable(); });
 
   root.querySelectorAll("#tier-cards .card").forEach((card) => {
     card.addEventListener("click", () => {
@@ -201,21 +218,6 @@ function renderOverallClassification(root, achievement, needsSupport, onGoto) {
       card.classList.add("on");
       drawTable(card.dataset.tier);
     });
-  });
-
-  const needsRoot = root.querySelector("#needs-support-list");
-  needsRoot.innerHTML = needsSupport.length
-    ? `<ul class="plain">${needsSupport.map((s) => `
-        <li class="row-item" data-goto-student="${esc(s.studentId)}">
-          <div class="body">
-            <div class="title">${esc(s.studentName) || esc(s.studentId)}${s.section ? ` <span class="hint">· ${esc(s.level)} ${esc(s.section)}</span>` : ""}</div>
-            <div class="meta">${s.reasons.map(esc).join(" · ")}</div>
-          </div>
-        </li>
-      `).join("")}</ul>`
-    : '<div class="empty">لا يوجد طلاب يحتاجون تدخلًا حاليًا</div>';
-  needsRoot.querySelectorAll("[data-goto-student]").forEach((row) => {
-    row.addEventListener("click", () => onGoto && onGoto("students", { studentId: row.dataset.gotoStudent }));
   });
 
   root.querySelectorAll("[data-goto]").forEach((btn) => {
