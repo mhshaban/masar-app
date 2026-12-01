@@ -1,5 +1,5 @@
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
-import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-ui-polish";
+import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-review-fixes";
 import {
   listPlans, getPlan, createPlan, completePlan, cancelPlan, reactivatePlan, removePlan,
   listActions, addAction, cycleActionStatus, removeAction, listCandidates,

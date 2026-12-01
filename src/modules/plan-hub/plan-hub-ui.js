@@ -3,7 +3,7 @@
 // منفصلتين تعرضان نفس الإجراءات. كل تبويب يركّب الشاشة الأصلية كما هي داخل
 // جسم الصفحة، وعنوانها الداخلي يُخفى بالـCSS (.plan-hub-body) لأن العنوان
 // صار عنوان الشاشة الجامعة.
-import { mountDepartmentPlanView } from "../department-plan/department-plan-ui.js?v=2026-12-01-ui-polish";
+import { mountDepartmentPlanView } from "../department-plan/department-plan-ui.js?v=2026-12-01-review-fixes";
 import { mountAgendaView } from "../agenda/agenda-ui.js?v=2026-10-16-followup-points-1";
 
 const TABS = [
