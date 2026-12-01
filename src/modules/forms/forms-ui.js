@@ -524,7 +524,7 @@ function attendanceSheetMarkup({ title, location, day, date, startTime, endTime,
   return starts.map((start, pageIndex) => {
     const part = students.slice(start, start + perPage);
     const range = starts.length > 1 ? ` <span class="roster-range">(من ${start + 1} إلى ${start + part.length})</span>` : "";
-    const rows = part.length ? part.map((s, i) => studentRow(s, start + i)).join("") : `<tr><td colspan="${isCandidates ? 6 : 5}">لا يوجد طلبة مختارون</td></tr>`;
+    const rows = part.length ? part.map((s, i) => studentRow(s, start + i)).join("") : `<tr><td colspan="${isCandidates ? 6 : 5}" class="empty-cell">لا يوجد طلبة مختارون</td></tr>`;
     return `<div class="attendance-page"><table class="forms-print attendance-print"${pageIndex ? "" : ' id="attendance-printable"'}>
     <thead><tr><td>${header}
     </td></tr></thead>

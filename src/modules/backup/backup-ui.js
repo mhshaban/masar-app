@@ -102,7 +102,7 @@ async function renderExportSection(root) {
           <div>
             <strong>تنظيف البيانات التاريخية:</strong>
             توجد ${historicalCount} بنود متابعة قديمة لا يعتمد عليها التطبيق في الإحصائيات أو التشغيل.
-            <button class="btn" id="cleanup-agenda-status-btn" style="margin-top:10px; background:var(--critical); color:#fff;">تنظيف ${historicalCount} سجلًا تاريخيًا</button>
+            <button class="btn btn-danger" id="cleanup-agenda-status-btn" style="margin-top:10px;">تنظيف ${historicalCount} سجلًا تاريخيًا</button>
             <div id="cleanup-status" style="margin-top:8px;"></div>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
-import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-page-layouts";
+import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-ui-polish";
 import {
   listPlans, getPlan, createPlan, completePlan, cancelPlan, reactivatePlan, removePlan,
   listActions, addAction, cycleActionStatus, removeAction, listCandidates,
@@ -261,7 +261,7 @@ function planDetailPrintMarkup(plan, actions) {
       <div class="card"><h2>إجراءات الخطة</h2>
         <div class="tablewrap"><table>
           <thead><tr><th>الإجراء</th><th>تاريخ الاستحقاق</th><th>الحالة</th></tr></thead>
-          <tbody>${actions.length ? actions.map((a) => `<tr><td>${esc(a.action)}</td><td>${esc(a.dueDate) || "—"}</td><td>${esc(PLAN_ACTION_STATUS_LABELS[a.status] || a.status)}</td></tr>`).join("") : '<tr><td colspan="3">لا توجد إجراءات مسجَّلة</td></tr>'}</tbody>
+          <tbody>${actions.length ? actions.map((a) => `<tr><td>${esc(a.action)}</td><td>${esc(a.dueDate) || "—"}</td><td>${esc(PLAN_ACTION_STATUS_LABELS[a.status] || a.status)}</td></tr>`).join("") : '<tr><td colspan="3" class="empty-cell">لا توجد إجراءات مسجَّلة</td></tr>'}</tbody>
         </table></div>
       </div>
     </td></tr></tbody>

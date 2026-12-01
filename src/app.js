@@ -12,15 +12,15 @@ import {
 } from "./services/auth-service.js";
 
 const VIEW_LOADERS = {
-  dashboard: async () => (await import("./modules/dashboard/dashboard-ui.js?v=2026-12-01-page-layouts")).mountDashboardView,
-  plan: async () => (await import("./modules/plan-hub/plan-hub-ui.js?v=2026-12-01-page-layouts")).mountPlanHubView,
-  students: async () => (await import("./modules/students/students-ui.js?v=2026-12-01-page-layouts")).mountStudentsView,
+  dashboard: async () => (await import("./modules/dashboard/dashboard-ui.js?v=2026-12-01-ui-polish")).mountDashboardView,
+  plan: async () => (await import("./modules/plan-hub/plan-hub-ui.js?v=2026-12-01-ui-polish")).mountPlanHubView,
+  students: async () => (await import("./modules/students/students-ui.js?v=2026-12-01-ui-polish")).mountStudentsView,
   locations: async () => (await import("./modules/schedule/section-locations-ui.js?v=2026-10-14-section-visits-1")).mountSectionLocationsView,
-  grades: async () => (await import("./modules/grades/grades-ui.js?v=2026-12-01-page-layouts")).mountGradesView,
-  cases: async () => (await import("./modules/cases/guidance-ui.js?v=2026-12-01-page-layouts")).mountCasesView,
-  support: async () => (await import("./modules/support/support-ui.js?v=2026-12-01-page-layouts")).mountSupportView,
-  stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-12-01-page-layouts")).mountComprehensiveStatsView,
-  career: async () => (await import("./modules/career/career-ui.js?v=2026-12-01-page-layouts")).mountCareerView,
+  grades: async () => (await import("./modules/grades/grades-ui.js?v=2026-12-01-ui-polish")).mountGradesView,
+  cases: async () => (await import("./modules/cases/guidance-ui.js?v=2026-12-01-ui-polish")).mountCasesView,
+  support: async () => (await import("./modules/support/support-ui.js?v=2026-12-01-ui-polish")).mountSupportView,
+  stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-12-01-ui-polish")).mountComprehensiveStatsView,
+  career: async () => (await import("./modules/career/career-ui.js?v=2026-12-01-ui-polish")).mountCareerView,
   promoted: async () => (await import("./modules/promoted/promoted-ui.js?v=2026-09-30-followup-status-1")).mountPromotedView,
   forms: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountFormsView,
   events: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountFormsView,
