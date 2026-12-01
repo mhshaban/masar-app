@@ -135,7 +135,7 @@ function visitsReportMarkup(campaign) {
       <div class="card print-flow"><h2>الشعب التي تمت زيارتها (${p.visited})</h2>
         <div class="tablewrap"><table>
           <thead><tr><th>م</th><th>الشعبة</th><th>المستوى</th><th>تاريخ الزيارة</th><th>بواسطة</th></tr></thead>
-          <tbody>${visitedRows || '<tr><td colspan="5">لم تُسجَّل زيارات بعد</td></tr>'}</tbody>
+          <tbody>${visitedRows || '<tr><td colspan="5" class="empty-cell">لم تُسجَّل زيارات بعد</td></tr>'}</tbody>
         </table></div>
       </div>
       ${p.remaining.length ? `<div class="card print-flow"><h2>الشعب المتبقية (${p.remaining.length})</h2>

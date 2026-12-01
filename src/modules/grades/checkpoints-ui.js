@@ -74,7 +74,7 @@ export async function renderStudentCheckpointsCard(root, student) {
       const box = root.querySelector("#cp-report-preview");
       if (box.innerHTML) { box.innerHTML = ""; e.currentTarget.textContent = "عرض التقرير"; return; }
       const { html } = await buildStudentReport(student, term, records);
-      box.innerHTML = `<div style="border:1px solid var(--border);border-radius:12px;padding:16px;background:#fff;">${html}</div>`;
+      box.innerHTML = `<div style="border:1px solid var(--border);border-radius:12px;padding:16px;background:var(--surface);">${html}</div>`;
       e.currentTarget.textContent = "إخفاء التقرير";
     });
     root.querySelector("#cp-pdf").addEventListener("click", (e) => withBusy(e.currentTarget, "جارٍ التجهيز…", () => downloadStudentReport(student, term)));

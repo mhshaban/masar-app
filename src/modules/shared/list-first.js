@@ -57,12 +57,33 @@ export function applyListFirst(container, { prefix, newLabel, listLabel, candida
     tableRoot.hidden = key !== "list";
     if (candRoot) candRoot.hidden = key !== "cand";
     search.hidden = key !== "list" || !rows().length;
+    if (key !== "list") noMatch.hidden = true;
+    else if (search.value.trim()) search.dispatchEvent(new Event("input"));
   };
   bar.querySelectorAll("[data-lf]").forEach((b) => b.addEventListener("click", () => show(b.dataset.lf)));
+  const noMatch = document.createElement("div");
+  noMatch.className = "empty empty-search";
+  noMatch.hidden = true;
+  noMatch.textContent = "لا توجد نتائج مطابقة لبحثك";
+  tableRoot.after(noMatch);
   search.addEventListener("input", () => {
     const q = search.value.trim();
-    rows().forEach((tr) => { tr.hidden = q && !tr.textContent.includes(q); });
+    let shown = 0;
+    rows().forEach((tr) => { tr.hidden = q && !tr.textContent.includes(q); if (!tr.hidden) shown += 1; });
+    const none = Boolean(q) && shown === 0;
+    tableRoot.hidden = none;
+    noMatch.hidden = !none;
   });
+  // القائمة فاضية: زر يوديك للخطوة الجاية مباشرة بدل نص فقط.
+  const empty = tableRoot.querySelector(".empty");
+  if (empty && !rows().length) {
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "btn btn-primary empty-action";
+    go.textContent = newLabel;
+    go.addEventListener("click", () => reveal());
+    empty.appendChild(go);
+  }
   show("list");
   return reveal;
 }

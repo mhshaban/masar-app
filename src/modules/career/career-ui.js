@@ -1,5 +1,5 @@
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
-import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-page-layouts";
+import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-ui-polish";
 import { SESSION_TOPICS, listStudentsWithSessions, getStudentSessions, addSession, removeSession, listCandidates } from "./career-service.js";
 import { mountStudentPicker } from "../shared/student-picker.js?v=2026-10-01-avg-decimals-1";
 import { getStudent } from "../students/students-service.js";
@@ -135,7 +135,7 @@ function careerSessionsPrintMarkup(studentName, sessions) {
       <div class="card"><h2>سجل الجلسات</h2>
         <div class="tablewrap"><table>
           <thead><tr><th>التاريخ</th><th>الموضوع</th><th>الملاحظات</th><th>التوصية</th></tr></thead>
-          <tbody>${sessions.length ? sessions.map((s) => `<tr><td>${esc(s.date) || "—"}</td><td>${esc(s.topic)}</td><td>${esc(s.notes) || "—"}</td><td>${esc(s.recommendation) || "—"}</td></tr>`).join("") : '<tr><td colspan="4">لا توجد جلسات مسجَّلة</td></tr>'}</tbody>
+          <tbody>${sessions.length ? sessions.map((s) => `<tr><td>${esc(s.date) || "—"}</td><td>${esc(s.topic)}</td><td>${esc(s.notes) || "—"}</td><td>${esc(s.recommendation) || "—"}</td></tr>`).join("") : '<tr><td colspan="4" class="empty-cell">لا توجد جلسات مسجَّلة</td></tr>'}</tbody>
         </table></div>
       </div>
     </td></tr></tbody>

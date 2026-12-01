@@ -250,6 +250,7 @@
   .btn { font-family: inherit; font-size: 13px; font-weight: 700; padding: 9px 16px; border-radius: 9px; border: none; cursor: pointer; }
   .btn-primary { background: var(--brand); color: var(--on-brand); }
   .btn-primary:hover { background: var(--brand-2); }
+  .btn-danger { background: var(--critical); color: #fff; }
   .btn-ghost { background: transparent; color: var(--teal-600); border: 1px solid var(--border); }
   .btn-ghost:hover { background: var(--paper-100); }
 
@@ -281,8 +282,18 @@
   .search svg { width: 15px; height: 15px; flex: 0 0 auto; }
   .search input { border: none; outline: none; background: transparent; font-family: inherit; font-size: 13px; color: var(--ink-800); width: 100%; }
 
-  .empty { text-align: center; padding: 30px 10px; color: var(--ink-500); font-size: 13px; }
+  /* حالة فاضية موحّدة: أيقونة هادئة + نص + زر اختياري للخطوة الجاية */
+  .empty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 34px 14px; color: var(--ink-500); font-size: 13.5px; line-height: 1.7; }
+  .empty::before {
+    content: ""; width: 44px; height: 44px; border-radius: 14px; flex: 0 0 auto;
+    background: var(--accent-soft) center / 22px 22px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b38b33' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-6l-2 3h-4l-2-3H2'/%3E%3Cpath d='M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'/%3E%3C/svg%3E");
+  }
+  .empty[role="status"]::before { display: none; }
+  .empty.empty-search::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b38b33' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); }
+  .empty .empty-action { margin-top: 4px; }
+  td.empty-cell { text-align: center; padding: 22px 10px; color: var(--ink-500); }
   .empty[role="alert"] { color: var(--critical); }
+  .empty[role="alert"]::before { background-color: var(--critical-bg); }
   .readonly-banner { margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--warning); border-radius: 9px; background: var(--warning-bg); color: var(--warning); font-size: 12.5px; }
 
   .toast-region {
@@ -319,7 +330,14 @@
   .install-dismiss { position: absolute; inset-inline-end: 8px; top: 7px; width: 36px; height: 36px; border: 0; background: none; color: var(--ink-500); font-size: 22px; cursor: pointer; }
   .pwa-update-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
-  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 18px; }
+  .tabs .tab { white-space: nowrap; }
+  /* على الهاتف: سطر واحد يتمرّر أفقيًا بدل تبويبات مكسّرة على سطرين */
+  @media (max-width: 860px) {
+    .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tabs .tab { flex: 0 0 auto; }
+  }
   .tabs button.tab { background: none; border: 0; border-bottom: 2px solid transparent; font-family: inherit; }
   .tab { padding: 10px 14px; font-size: 13px; font-weight: 600; color: var(--ink-500); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tab.active { color: var(--brand); border-color: var(--accent); font-weight: 700; }

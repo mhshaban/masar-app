@@ -17,7 +17,7 @@ const TRACKS = [{ key: "", label: "كل المسارات" }, { key: "الصنا�
 function tone(value, reference) {
   if (value == null || reference == null) return "";
   if (value >= reference + 2) return ' style="background:var(--success-bg);color:var(--success);font-weight:700;"';
-  if (value <= reference - 2) return ' style="background:#fdecec;color:var(--critical);font-weight:700;"';
+  if (value <= reference - 2) return ' style="background:var(--critical-bg);color:var(--critical);font-weight:700;"';
   return "";
 }
 

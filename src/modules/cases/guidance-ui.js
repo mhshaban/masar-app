@@ -1,9 +1,9 @@
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
-import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-page-layouts";
+import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-ui-polish";
 import {
   CASE_CATEGORIES, listCases, getCase, createCase, updateCase, closeCase, reopenCase, removeCase,
   listSessions, listAllCaseSessions, addSession, removeSession, listCandidates, getCaseStats,
-} from "./guidance-service.js?v=2026-12-01-page-layouts";
+} from "./guidance-service.js?v=2026-12-01-ui-polish";
 import { policyByNo, policyLabel, excuseDelay, EXCUSE_DEADLINE_DAYS } from "../discipline/discipline-policies.js?v=2026-11-30-discipline-1";
 import { DP_STYLES, policyOptions, policyActionsMarkup, renderPoliciesReference } from "../discipline/discipline-ui.js?v=2026-11-30-discipline-1";
 import { getStudent } from "../students/students-service.js";
@@ -354,7 +354,7 @@ function caseDetailPrintMarkup(item, sessions) {
       <div class="card"><h2>جلسات المتابعة</h2>
         <div class="tablewrap"><table>
           <thead><tr><th>التاريخ</th><th>ملاحظة الجلسة</th><th>الخطوة التالية</th></tr></thead>
-          <tbody>${sessions.length ? sessions.map((s) => `<tr><td>${esc(s.date) || "—"}</td><td>${esc(s.note)}${s.absenceDate ? ` (عذر غياب يوم ${esc(s.absenceDate)}${excuseDelay(s.absenceDate, s.date)?.late ? " — متأخر عن المهلة" : ""})` : ""}</td><td>${esc(s.nextStep) || "—"}</td></tr>`).join("") : '<tr><td colspan="3">لا توجد جلسات مسجَّلة</td></tr>'}</tbody>
+          <tbody>${sessions.length ? sessions.map((s) => `<tr><td>${esc(s.date) || "—"}</td><td>${esc(s.note)}${s.absenceDate ? ` (عذر غياب يوم ${esc(s.absenceDate)}${excuseDelay(s.absenceDate, s.date)?.late ? " — متأخر عن المهلة" : ""})` : ""}</td><td>${esc(s.nextStep) || "—"}</td></tr>`).join("") : '<tr><td colspan="3" class="empty-cell">لا توجد جلسات مسجَّلة</td></tr>'}</tbody>
         </table></div>
       </div>
     </td></tr></tbody>
