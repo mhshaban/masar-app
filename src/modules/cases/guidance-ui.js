@@ -1,9 +1,9 @@
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
-import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-ui-polish";
+import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-review-fixes";
 import {
   CASE_CATEGORIES, listCases, getCase, createCase, updateCase, closeCase, reopenCase, removeCase,
   listSessions, listAllCaseSessions, addSession, removeSession, listCandidates, getCaseStats,
-} from "./guidance-service.js?v=2026-12-01-ui-polish";
+} from "./guidance-service.js?v=2026-12-01-review-fixes";
 import { policyByNo, policyLabel, excuseDelay, EXCUSE_DEADLINE_DAYS } from "../discipline/discipline-policies.js?v=2026-11-30-discipline-1";
 import { DP_STYLES, policyOptions, policyActionsMarkup, renderPoliciesReference } from "../discipline/discipline-ui.js?v=2026-11-30-discipline-1";
 import { getStudent } from "../students/students-service.js";

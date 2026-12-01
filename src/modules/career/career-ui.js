@@ -1,5 +1,5 @@
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
-import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-ui-polish";
+import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-review-fixes";
 import { SESSION_TOPICS, listStudentsWithSessions, getStudentSessions, addSession, removeSession, listCandidates } from "./career-service.js";
 import { mountStudentPicker } from "../shared/student-picker.js?v=2026-10-01-avg-decimals-1";
 import { getStudent } from "../students/students-service.js";

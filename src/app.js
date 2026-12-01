@@ -12,15 +12,15 @@ import {
 } from "./services/auth-service.js";
 
 const VIEW_LOADERS = {
-  dashboard: async () => (await import("./modules/dashboard/dashboard-ui.js?v=2026-12-01-ui-polish")).mountDashboardView,
-  plan: async () => (await import("./modules/plan-hub/plan-hub-ui.js?v=2026-12-01-ui-polish")).mountPlanHubView,
-  students: async () => (await import("./modules/students/students-ui.js?v=2026-12-01-ui-polish")).mountStudentsView,
+  dashboard: async () => (await import("./modules/dashboard/dashboard-ui.js?v=2026-12-01-review-fixes")).mountDashboardView,
+  plan: async () => (await import("./modules/plan-hub/plan-hub-ui.js?v=2026-12-01-review-fixes")).mountPlanHubView,
+  students: async () => (await import("./modules/students/students-ui.js?v=2026-12-01-review-fixes")).mountStudentsView,
   locations: async () => (await import("./modules/schedule/section-locations-ui.js?v=2026-10-14-section-visits-1")).mountSectionLocationsView,
-  grades: async () => (await import("./modules/grades/grades-ui.js?v=2026-12-01-ui-polish")).mountGradesView,
-  cases: async () => (await import("./modules/cases/guidance-ui.js?v=2026-12-01-ui-polish")).mountCasesView,
-  support: async () => (await import("./modules/support/support-ui.js?v=2026-12-01-ui-polish")).mountSupportView,
-  stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-12-01-ui-polish")).mountComprehensiveStatsView,
-  career: async () => (await import("./modules/career/career-ui.js?v=2026-12-01-ui-polish")).mountCareerView,
+  grades: async () => (await import("./modules/grades/grades-ui.js?v=2026-12-01-review-fixes")).mountGradesView,
+  cases: async () => (await import("./modules/cases/guidance-ui.js?v=2026-12-01-review-fixes")).mountCasesView,
+  support: async () => (await import("./modules/support/support-ui.js?v=2026-12-01-review-fixes")).mountSupportView,
+  stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-12-01-review-fixes")).mountComprehensiveStatsView,
+  career: async () => (await import("./modules/career/career-ui.js?v=2026-12-01-review-fixes")).mountCareerView,
   promoted: async () => (await import("./modules/promoted/promoted-ui.js?v=2026-09-30-followup-status-1")).mountPromotedView,
   forms: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountFormsView,
   events: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountFormsView,
@@ -293,9 +293,15 @@ if (navToggleBtn) {
   });
 }
 
-// يحفظ الصفحة الحالية بـ location.hash (replaceState، بلا تراكم سجلّ تصفّح
-// لكل ضغطة تنقّل داخلية) — فقط عشان تبقى نفس الصفحة لو المستخدم عمل
-// تحديث (F5) للمتصفح، بدون بناء نظام توجيه كامل جديد غير موجود أصلًا.
+// يحفظ الصفحة الحالية بـ location.hash: كل تنقّل لصفحة مختلفة يضيف خطوة
+// بسجلّ المتصفح (pushState) عشان زر الرجوع — خصوصًا بالجوال — يرجّع للصفحة
+// السابقة داخل مسار بدل ما يطلع من التطبيق. أول عرض والرجوع نفسه يستبدلون
+// الخطوة الحالية فقط. ويبقى F5 يرجع لنفس الصفحة كما كان.
+let navFromHistory = false;
+let firstRender = true;
+function historyParams(params) {
+  return Object.fromEntries(Object.entries(params || {}).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)));
+}
 async function renderView(viewName, params = {}) {
   const requestedView = viewName;
   if (VIEW_ALIASES[viewName]) [viewName, params] = [VIEW_ALIASES[viewName][0], { ...VIEW_ALIASES[viewName][1], ...params }];
@@ -309,7 +315,12 @@ async function renderView(viewName, params = {}) {
     else b.removeAttribute("aria-current");
   });
   setActiveView(viewName);
-  history.replaceState(null, "", `#${VIEW_ALIASES[requestedView] ? requestedView : viewName}`);
+  const hash = `#${VIEW_ALIASES[requestedView] ? requestedView : viewName}`;
+  const state = { view: requestedView, params: historyParams(params) };
+  const sameEntry = location.hash === hash && JSON.stringify(history.state?.params || {}) === JSON.stringify(state.params);
+  if (navFromHistory || firstRender || sameEntry) history.replaceState(state, "", hash);
+  else history.pushState(state, "", hash);
+  firstRender = false;
   main.setAttribute("aria-busy", "true");
   closeMobileNav();
   main.innerHTML = '<div class="empty view-loading" role="status">جارٍ تحميل الصفحة…</div>';
@@ -342,6 +353,15 @@ async function renderView(viewName, params = {}) {
 
 navButtons.forEach((btn) => {
   btn.addEventListener("click", () => renderView(btn.dataset.view));
+});
+
+// زر الرجوع/التقدّم بالمتصفح: يعرض الصفحة المحفوظة بتلك الخطوة بدون إضافة خطوة جديدة.
+window.addEventListener("popstate", (event) => {
+  if (!currentProfile || document.getElementById("app-shell")?.hidden) return;
+  const hashView = location.hash.slice(1);
+  const view = event.state?.view || (KNOWN_VIEWS.has(hashView) || VIEW_ALIASES[hashView] ? hashView : "dashboard");
+  navFromHistory = true;
+  try { renderView(view, event.state?.params || {}); } finally { navFromHistory = false; }
 });
 
 function applyProfileToChrome(profile) {
