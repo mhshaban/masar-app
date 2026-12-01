@@ -257,6 +257,14 @@ export function renderImportSection(root, onRestored) {
   });
 }
 
+// يُستخدم داخل تبويب «النسخ الاحتياطي» بشاشة الاستيراد (الشاشة المستقلة
+// أُزيلت من القائمة لتجنّب التكرار؛ ‎#backup القديم يحوَّل لهذا التبويب).
+export async function mountBackupSections(root) {
+  root.innerHTML = '<div id="backup-export"></div><div id="backup-scheduled"></div>';
+  await renderExportSection(root.querySelector("#backup-export"));
+  await renderScheduledSnapshotsSection(root.querySelector("#backup-scheduled"));
+}
+
 export async function mountBackupView(container) {
   container.innerHTML = `
     <div class="topbar">

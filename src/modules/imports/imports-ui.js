@@ -14,7 +14,7 @@
 //
 // ملاحظة أمنية: إخفاء الشاشة في الواجهة مدعوم بسياسات RLS في قاعدة البيانات؛
 // لا يستطيع غير الإدمن تنفيذ عمليات الاستيراد حتى بطلب REST مباشر.
-import { renderImportSection as renderBackupRestoreImport } from "../backup/backup-ui.js?v=2026-09-09-import-fix-1";
+import { renderImportSection as renderBackupRestoreImport, mountBackupSections } from "../backup/backup-ui.js?v=2026-12-01-nav-reorg";
 import { ensureXlsx } from "../../services/vendor-loader.js?v=2026-09-07-academic-fix-1";
 import { parseSchoolWorkbook, previewStaleAcademicRecords, previewHistoricalPromotedDuplicates, commitSchoolWorkbook } from "../../services/school-data-import-service.js?v=2026-09-24-batch-remove-fix-1";
 import { parsePlanWorkbook, previewPlanReplace, commitPlanReplace } from "../../services/department-plan-import-service.js?v=2026-09-10-plan-order-fix-1";
@@ -196,15 +196,17 @@ export async function mountPlanTab(root) {
 }
 
 async function mountBackupTab(root) {
-  renderBackupRestoreImport(root, async () => {
+  root.innerHTML = '<div id="imports-backup-sections"></div><div id="imports-backup-restore"></div>';
+  await mountBackupSections(root.querySelector("#imports-backup-sections"));
+  renderBackupRestoreImport(root.querySelector("#imports-backup-restore"), async () => {
     window.location.reload();
   });
 }
 
-export async function mountImportsView(container) {
+export async function mountImportsView(container, options = {}) {
   container.innerHTML = `
     <div class="topbar">
-      <div><h1>الاستيراد</h1><div class="sub">تحديث بيانات المدرسة من ملف واحد، مع النسخ الاحتياطي والاستعادة الآمنة</div></div>
+      <div><h1>الاستيراد والنسخ الاحتياطي</h1><div class="sub">تحديث بيانات المدرسة من ملف واحد، وتصدير النسخ الاحتياطية واستعادتها</div></div>
     </div>
     <div class="tabs">
       ${TABS.map((t, i) => `<div class="tab${i === 0 ? " active" : ""}" data-tab="${t.key}">${t.label}</div>`).join("")}
@@ -232,5 +234,7 @@ export async function mountImportsView(container) {
     });
   });
 
-  await activate(TABS[0].key);
+  const initial = TABS.some((t) => t.key === options.tab) ? options.tab : TABS[0].key;
+  container.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === initial));
+  await activate(initial);
 }
