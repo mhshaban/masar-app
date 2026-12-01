@@ -1,4 +1,5 @@
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
+import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-page-layouts";
 import {
   listPlans, getPlan, createPlan, completePlan, cancelPlan, reactivatePlan, removePlan,
   listActions, addAction, cycleActionStatus, removeAction, listCandidates,
@@ -379,16 +380,18 @@ export async function mountSupportView(container, options = {}) {
     <div id="support-candidates"></div>
   `;
 
+  let reveal = () => {};
   const showNewForm = (student, reason) => {
     renderNewPlanForm(container.querySelector("#support-new-form"), student ? { student, reason } : null, async () => {
       await mountSupportView(container, { onGoto });
     });
-    if (student) container.querySelector("#support-new-form").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (student) reveal();
   };
 
   showNewForm(prefillStudent, null);
   await renderPlansTable(container.querySelector("#support-table"), openDetail);
   await renderCandidates(container.querySelector("#support-candidates"), showNewForm);
+  reveal = applyListFirst(container, { prefix: "support", newLabel: "+ خطة دعم جديدة", listLabel: "خطط الدعم", candidatesLabel: "مقترحون من الدرجات", openNew: !!prefillStudent });
 
   container.querySelector("#support-export-btn").addEventListener("click", async () => {
     const plans = await listPlans();

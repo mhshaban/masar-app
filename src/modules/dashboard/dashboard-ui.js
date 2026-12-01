@@ -274,10 +274,13 @@ export async function mountDashboardView(container, { onGoto }) {
       </div>
     </header>
 
-    <section class="daily-reminders-priority">
-      <div class="daily-section-title"><span>1</span><div><h2>التذكيرات والقرارات اليومية</h2><p>أضف تذكيرًا، راجع المستحق، أو أجّل البند مع توثيق السبب</p></div></div>
-      <div class="card daily-panel" id="dashboard-reminders"></div>
-    </section>
+
+    <div class="grid g4 daily-stats" style="margin-bottom:22px;">
+      <div class="card stat"><div class="label">حالات إرشادية بلا متابعة حديثة</div><div class="value">${visibleStaleCases.length}</div></div>
+      <div class="card stat"><div class="label">إجراءات دعم متأخرة</div><div class="value">${visibleSupportActions.length}</div></div>
+      <div class="card stat"><div class="label">تذكيرات مستحقة</div><div class="value">${dueReminders.length}</div><div class="hint">اليوم أو متأخرة</div></div>
+      <div class="card stat stat-warn"><div class="label">طلاب يحتاجون متابعة</div><div class="value">${attentionCount}</div><div class="hint">${totalStudents ? `${Math.round(attentionCount / totalStudents * 100)}٪ من الطلبة` : "من إشارات متعددة"}</div></div>
+    </div>
 
     <nav class="daily-view-tabs" aria-label="أقسام أولويات اليوم">
       <button class="active" type="button" data-daily-tab="summary" aria-selected="true">ملخص اليوم</button>
@@ -287,14 +290,13 @@ export async function mountDashboardView(container, { onGoto }) {
 
     <section class="daily-page" data-daily-page="summary">
 
+    <section class="daily-reminders-priority">
+      <div class="daily-section-title"><span>1</span><div><h2>التذكيرات والقرارات اليومية</h2><p>أضف تذكيرًا، راجع المستحق، أو أجّل البند مع توثيق السبب</p></div></div>
+      <div class="card daily-panel" id="dashboard-reminders"></div>
+    </section>
+
     <div class="daily-section-title"><span>2</span><div><h2>شنو يحتاجني اليوم بخصوص الطلبة والحالات؟</h2><p>${totalStudents ? `من أصل ${totalStudents.toLocaleString("ar-BH")} طالبًا` : "قراءة موحدة من سجلات الطلبة والحالات والدعم والتوجيه المهني"}</p></div></div>
 
-    <div class="grid g4 daily-stats" style="margin-bottom:16px;">
-      <div class="card stat"><div class="label">حالات إرشادية بلا متابعة حديثة</div><div class="value">${visibleStaleCases.length}</div></div>
-      <div class="card stat"><div class="label">إجراءات دعم متأخرة</div><div class="value">${visibleSupportActions.length}</div></div>
-      <div class="card stat"><div class="label">تذكيرات مستحقة</div><div class="value">${dueReminders.length}</div><div class="hint">اليوم أو متأخرة</div></div>
-      <div class="card stat stat-warn"><div class="label">طلاب يحتاجون متابعة</div><div class="value">${attentionCount}</div><div class="hint">${totalStudents ? `${Math.round(attentionCount / totalStudents * 100)}٪ من الطلبة` : "من إشارات متعددة"}</div></div>
-    </div>
 
     ${decidedItems.length ? `<details class="card daily-panel" style="margin-bottom:16px;"><summary>تمت مراجعتها أو تأجيلها (${decidedItems.length})</summary><ul class="plain" style="margin-top:12px;">${decidedItems.map((item) => `<li class="row-item"><div class="body"><div class="title">${esc(item.label)}</div><div class="meta">${item.decision.status === "reviewed" ? "تمت المراجعة اليوم" : `مؤجل إلى ${esc(item.decision.snoozedUntil)} — السبب: ${esc(item.decision.reason)}`}</div></div><button class="link-btn" data-priority-restore="${esc(item.key)}">إعادة للقائمة</button></li>`).join("")}</ul></details>` : ""}
 
@@ -318,7 +320,7 @@ export async function mountDashboardView(container, { onGoto }) {
             <li class="row-item">
               <div class="body">
                   <div class="title">${esc(row.student?.name) || row.studentId} <span class="daily-id">${esc(row.studentId)}</span></div>
-                <div class="meta">${esc(row.needs.flatMap((need) => need.reasons || []).join(" · "))}</div>
+                <div class="meta" title="${esc(row.needs.flatMap((need) => need.reasons || []).join(" · "))}">${esc(row.needs.flatMap((need) => need.reasons || []).join(" · "))}</div>
               </div>
                 <div class="daily-row-actions">
                 ${row.needs.map((n) => `<button class="pill pill-warning" style="border:none; cursor:pointer;" data-goto="${esc(NEED_TARGET_VIEW[n.type])}" data-student-id="${esc(row.studentId)}">${esc(NEED_LABELS[n.type])}</button>`).join("")}

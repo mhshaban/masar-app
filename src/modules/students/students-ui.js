@@ -157,12 +157,13 @@ function renderFilters(root, options, current, onChange, onQueryChange, onSectio
       <button class="btn btn-ghost" id="students-print-section" ${current.section ? "" : "disabled"}>طباعة الشعبة</button>
       <button class="btn btn-ghost" id="students-load-photos">عرض صور الطلاب</button>
     </div>
-    <div class="card" style="margin:-2px 0 16px; padding:14px;">
-      <div style="display:flex; flex-direction:column; gap:12px;">
+    ${current.section ? `<details class="card print-settings" style="margin:-2px 0 16px; padding:12px 14px;"${current.printTitle || current.printInstructions ? " open" : ""}>
+      <summary style="cursor:pointer; font-weight:700; font-size:13px;">إعدادات طباعة كشف الشعبة ${esc(current.section)} (العنوان والتعليمات)</summary>
+      <div style="display:flex; flex-direction:column; gap:12px; margin-top:12px;">
         <label class="forms-field"><span>عنوان كشف الشعبة</span><input id="students-print-title" type="text" value="${esc(current.printTitle)}" placeholder="مثال: تسليم استمارات اختيار التخصص"></label>
         <label class="forms-field"><span>التعليمات</span><textarea id="students-print-instructions" rows="2" placeholder="اكتب التعليمات التي ستظهر فوق الجدول">${esc(current.printInstructions)}</textarea></label>
       </div>
-    </div>
+    </details>` : ""}
   `;
 
   root.querySelector("#students-q").addEventListener("input", (e) => onQueryChange(e.target.value));
@@ -170,8 +171,8 @@ function renderFilters(root, options, current, onChange, onQueryChange, onSectio
   root.querySelector("#students-track").addEventListener("change", (e) => onChange({ ...current, track: e.target.value }));
   root.querySelector("#students-section").addEventListener("change", (e) => onSectionChange(e.target.value));
   root.querySelector("#students-print-section").addEventListener("click", onPrintSection);
-  root.querySelector("#students-print-title").addEventListener("input", (e) => onPrintSettingsChange({ printTitle: e.target.value }));
-  root.querySelector("#students-print-instructions").addEventListener("input", (e) => onPrintSettingsChange({ printInstructions: e.target.value }));
+  root.querySelector("#students-print-title")?.addEventListener("input", (e) => onPrintSettingsChange({ printTitle: e.target.value }));
+  root.querySelector("#students-print-instructions")?.addEventListener("input", (e) => onPrintSettingsChange({ printInstructions: e.target.value }));
   root.querySelector("#students-load-photos").addEventListener("click", onLoadPhotos);
 }
 
@@ -370,6 +371,26 @@ async function renderDetail(container, id, onBack, onGoto) {
       </div>
     ` : ""}
 
+    <div class="sp-summary">
+      <div class="sp-chips">
+        <span class="sp-chip"><b>${relatedCases.filter((c) => c.status !== "closed").length}</b> حالة مفتوحة</span>
+        <span class="sp-chip"><b>${relatedPlans.filter((p) => p.status === "active").length}</b> خطة دعم نشطة</span>
+        <span class="sp-chip"><b>${careerSessions.length}</b> جلسة توجيه</span>
+        <span class="sp-chip${pendingSubjects.length ? " warn" : ""}"><b>${pendingSubjects.length}</b> مقرر مرفَّع</span>
+      </div>
+      ${onGoto ? `<div class="sp-actions">
+        <button class="btn btn-ghost" data-quick="cases">+ جلسة / حالة</button>
+        <button class="btn btn-ghost" data-quick="support">+ خطة دعم</button>
+        <button class="btn btn-ghost" data-quick="career">+ جلسة توجيه</button>
+      </div>` : ""}
+    </div>
+    <div class="tabs" role="tablist" id="sp-tabs">
+      <button class="tab active" type="button" data-sp-tab="overview">الإرشاد والمتابعة</button>
+      <button class="tab" type="button" data-sp-tab="academic">الأكاديمي</button>
+      <button class="tab" type="button" data-sp-tab="data">البيانات والجدول</button>
+    </div>
+
+    <div data-sp="data" hidden>
     <div class="grid g2">
       <div class="card">
         <h2>بيانات الاتصال</h2>
@@ -397,7 +418,10 @@ async function renderDetail(container, id, onBack, onGoto) {
       </div>
     </div>
 
-    <div class="card" style="margin-top:16px;">
+    </div>
+
+    <div data-sp="overview">
+    <div class="card">
       <h2>السجلات المرتبطة</h2>
       <div class="grid g2">
         <div>
@@ -419,8 +443,11 @@ async function renderDetail(container, id, onBack, onGoto) {
       </div>
     </div>
 
+    </div>
+
+    <div data-sp="academic" hidden>
     ${s.prepSchoolResults ? `
-    <div class="card" style="margin-top:16px;">
+    <div class="card" style="margin-bottom:16px;">
       <h2>نتائج المرحلة الإعدادية</h2>
       <div class="tablewrap"><table>
         <tbody>
@@ -435,6 +462,9 @@ async function renderDetail(container, id, onBack, onGoto) {
     </div>
     ` : ""}
 
+    </div>
+
+    <div data-sp="data" hidden>
     <div class="card" style="margin-top:16px;">
       <h2>ملاحظات إضافية</h2>
       <div class="tablewrap"><table>
@@ -460,13 +490,22 @@ async function renderDetail(container, id, onBack, onGoto) {
       <div id="student-schedule-originals"></div>
     </div>
 
-    <div class="topbar" style="margin-top:22px;">
+    </div>
+
+    <div data-sp="academic" hidden>
+    <div class="topbar" style="margin-top:6px;">
       <div><h1 style="font-size:17px;">المسار الأكاديمي</h1><div class="sub">تاريخ الطالب عبر الفترات الدراسية، من الدرجات والشهادات المستوردة</div></div>
     </div>
     <div id="student-academic-path"></div>
+    </div>
   `;
 
   container.querySelector("#students-back").addEventListener("click", onBack);
+  container.querySelectorAll("[data-sp-tab]").forEach((tab) => tab.addEventListener("click", () => {
+    container.querySelectorAll("[data-sp-tab]").forEach((t) => t.classList.toggle("active", t === tab));
+    container.querySelectorAll("[data-sp]").forEach((pane) => { pane.hidden = pane.dataset.sp !== tab.dataset.spTab; });
+  }));
+  if (onGoto) container.querySelectorAll("[data-quick]").forEach((btn) => btn.addEventListener("click", () => onGoto(btn.dataset.quick, { studentId: s.id })));
   container.querySelector("#student-edit").addEventListener("click", () => renderStudentEdit(container, s, () => renderDetail(container, id, onBack, onGoto), () => renderDetail(container, id, onBack, onGoto)));
   if (onGoto) {
     container.querySelectorAll("[data-related]").forEach((btn) => btn.addEventListener("click", () => onGoto(btn.dataset.related, { studentId: s.id })));
