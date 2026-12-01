@@ -13,22 +13,23 @@ import {
 
 const VIEW_LOADERS = {
   dashboard: async () => (await import("./modules/dashboard/dashboard-ui.js?v=2026-10-16-followup-points-1")).mountDashboardView,
-  plan: async () => (await import("./modules/department-plan/department-plan-ui.js?v=2026-10-16-followup-points-1")).mountDepartmentPlanView,
-  agenda: async () => (await import("./modules/agenda/agenda-ui.js?v=2026-10-16-followup-points-1")).mountAgendaView,
+  plan: async () => (await import("./modules/plan-hub/plan-hub-ui.js?v=2026-12-01-nav-reorg")).mountPlanHubView,
   students: async () => (await import("./modules/students/students-ui.js?v=2026-11-30-one-page-1")).mountStudentsView,
   locations: async () => (await import("./modules/schedule/section-locations-ui.js?v=2026-10-14-section-visits-1")).mountSectionLocationsView,
   grades: async () => (await import("./modules/grades/grades-ui.js?v=2026-11-30-one-page-1")).mountGradesView,
-  cases: async () => (await import("./modules/cases/guidance-ui.js?v=2026-11-30-discipline-1")).mountCasesView,
+  cases: async () => (await import("./modules/cases/guidance-ui.js?v=2026-12-01-nav-reorg")).mountCasesView,
   support: async () => (await import("./modules/support/support-ui.js?v=2026-10-16-followup-points-1")).mountSupportView,
   stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-11-30-comprehensive-stats-1")).mountComprehensiveStatsView,
   career: async () => (await import("./modules/career/career-ui.js?v=2026-10-01-avg-decimals-1")).mountCareerView,
   promoted: async () => (await import("./modules/promoted/promoted-ui.js?v=2026-09-30-followup-status-1")).mountPromotedView,
-  forms: async () => (await import("./modules/forms/forms-ui.js?v=2026-11-30-discipline-1")).mountFormsView,
-  teachers: async () => (await import("./modules/forms/forms-ui.js?v=2026-11-30-discipline-1")).mountTeachersView,
-  backup: async () => (await import("./modules/backup/backup-ui.js?v=2026-09-24-scheduled-snapshots-1")).mountBackupView,
+  forms: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountFormsView,
+  events: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountFormsView,
+  certificates: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountFormsView,
+  discipline: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountFormsView,
+  teachers: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-01-nav-reorg")).mountTeachersView,
   users: async () => (await import("./modules/users/users-ui.js?v=2026-09-06-polish-1")).mountUsersView,
   audit: async () => (await import("./modules/audit/audit-ui.js?v=2026-09-07-academic-fix-1")).mountAuditView,
-  imports: async () => (await import("./modules/imports/imports-ui.js?v=2026-10-01-remove-changes-export-1")).mountImportsView,
+  imports: async () => (await import("./modules/imports/imports-ui.js?v=2026-12-01-nav-reorg")).mountImportsView,
 };
 // كل شاشة تحتاج تُقفز إليها مباشرة بمعلومة سياق (طالب/سجل محدَّد) تُسجَّل
 // هنا بـonGoto — renderView يدمج معه أي params ممرَّرة فعليًا (studentId،
@@ -43,9 +44,19 @@ const VIEW_OPTIONS = {
   cases: () => ({ onGoto: renderView }),
   support: () => ({ onGoto: renderView }),
   career: () => ({ onGoto: renderView }),
-  forms: () => ({ onGoto: renderView }),
+  forms: () => ({ onGoto: renderView, section: "forms" }),
+  events: () => ({ onGoto: renderView, section: "events" }),
+  certificates: () => ({ onGoto: renderView, section: "certificates" }),
+  discipline: () => ({ onGoto: renderView, section: "discipline" }),
 };
-const ADMIN_VIEWS = new Set(["imports", "backup", "users", "audit"]);
+// روابط قديمة (‎#agenda، ‎#backup، أو onGoto("forms", {tab}) لتبويب انتقل
+// لشاشة أخرى) تُحوَّل للشاشة الجديدة وتبويبها بدل ما ترجع للرئيسية.
+const VIEW_ALIASES = {
+  agenda: ["plan", { tab: "agenda" }],
+  backup: ["imports", { tab: "backup" }],
+};
+const FORMS_TAB_VIEW = { approval: "events", events: "events", attendance: "events", candidates: "events", certificates: "certificates", policies: "discipline", pledges: "discipline" };
+const ADMIN_VIEWS = new Set(["imports", "users", "audit"]);
 const loadedViews = new Map();
 let currentProfile = null;
 
@@ -286,6 +297,8 @@ if (navToggleBtn) {
 // لكل ضغطة تنقّل داخلية) — فقط عشان تبقى نفس الصفحة لو المستخدم عمل
 // تحديث (F5) للمتصفح، بدون بناء نظام توجيه كامل جديد غير موجود أصلًا.
 async function renderView(viewName, params = {}) {
+  if (VIEW_ALIASES[viewName]) [viewName, params] = [VIEW_ALIASES[viewName][0], { ...VIEW_ALIASES[viewName][1], ...params }];
+  if (viewName === "forms" && FORMS_TAB_VIEW[params.tab]) viewName = FORMS_TAB_VIEW[params.tab];
   if (!VIEW_LOADERS[viewName]) viewName = "dashboard";
   if (ADMIN_VIEWS.has(viewName) && !isAdmin(currentProfile)) viewName = "dashboard";
   navButtons.forEach((b) => {
@@ -340,8 +353,6 @@ function applyProfileToChrome(profile) {
   if (usersNavItem) usersNavItem.style.display = admin ? "" : "none";
   const importsNavItem = document.getElementById("imports-nav-item");
   if (importsNavItem) importsNavItem.style.display = admin ? "" : "none";
-  const backupNavItem = document.getElementById("backup-nav-item");
-  if (backupNavItem) backupNavItem.style.display = admin ? "" : "none";
   const auditNavItem = document.getElementById("audit-nav-item");
   if (auditNavItem) auditNavItem.style.display = admin ? "" : "none";
   const roleEl = document.getElementById("current-user-role");
@@ -375,7 +386,8 @@ async function boot() {
   await seedIfEmpty();
   // يحافظ على الصفحة الحالية بعد تحديث المتصفح (F5) لو كان الهاش يطابق
   // صفحة معروفة فعليًا — وإلا يرجع للرئيسية كسلوك افتراضي آمن.
-  const initialView = KNOWN_VIEWS.has(location.hash.slice(1)) ? location.hash.slice(1) : "dashboard";
+  const hashView = location.hash.slice(1);
+  const initialView = KNOWN_VIEWS.has(hashView) || VIEW_ALIASES[hashView] ? hashView : "dashboard";
   await renderView(initialView);
 
   const logoutBtn = document.getElementById("logout-btn");

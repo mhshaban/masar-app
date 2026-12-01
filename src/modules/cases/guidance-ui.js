@@ -521,7 +521,7 @@ export async function mountCasesView(container, options = {}) {
   container.querySelector("#cases-policies-btn").addEventListener("click", () => {
     renderPoliciesReference(container, {
       onBack: () => mountCasesView(container, { onGoto }),
-      onPledges: onGoto ? () => onGoto("forms", { tab: "pledges" }) : null,
+      onPledges: onGoto ? () => onGoto("discipline", { tab: "pledges" }) : null,
     });
   });
 

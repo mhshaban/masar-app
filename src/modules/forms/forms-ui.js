@@ -21,6 +21,7 @@ import { renderEventApprovals } from "./event-approval-ui.js?v=2026-11-24-two-te
 import { renderOfficialTask } from "./official-task-ui.js?v=2026-11-22-official-task-3";
 import { renderCertificates } from "./certificates-ui.js?v=2026-11-23-certificates-paper-1";
 import { renderPledges } from "../discipline/pledge-ui.js?v=2026-11-30-discipline-1";
+import { renderPoliciesReference } from "../discipline/discipline-ui.js?v=2026-11-30-discipline-1";
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -880,9 +881,41 @@ export async function mountTeachersView(container) {
   await load();
 }
 
+// الشاشة نفسها تخدم أربعة عناصر بالقائمة (section): الاستمارات، الفعاليات،
+// الشهادات، والانضباط السلوكي — كل عنصر يعرض تبويباته فقط بدل ٩ تبويبات
+// مخلوطة في شاشة وحدة.
+const FORM_SECTIONS = {
+  forms: {
+    title: "الاستمارات والسجلات",
+    sub: "إحالات القسم، طلبات تغيير الشعب، موافقات أولياء الأمور، واستمارة المهام الرسمية",
+    tabs: [["log", "سجل الاستمارات"], ["new", "استمارة جديدة"], ["official-task", "المهام الرسمية"]],
+  },
+  events: {
+    title: "الفعاليات",
+    sub: "استمارات اعتماد الفعاليات، ملفات الفعاليات وموافقات أولياء الأمور، وكشوف الحضور والطلاب المرشحين",
+    tabs: [["approval", "استمارة اعتماد فعالية"], ["events", "ملفات الفعاليات"], ["attendance", "كشف حضور فعالية"], ["candidates", "كشف طلاب مرشحين لفعالية"]],
+  },
+  certificates: {
+    title: "الشهادات",
+    sub: "قوالب شهادات القسم والمتفوقين والمعلمين، وسجل الشهادات المطبوعة",
+    tabs: [["certificates", "الشهادات"]],
+  },
+  discipline: {
+    title: "الانضباط السلوكي",
+    sub: "سياسات المدرسة في الانضباط الطلابي وتعهدات الطلبة بالالتزام بها",
+    tabs: [["policies", "سياسات الانضباط"], ["pledges", "تعهد الانضباط"]],
+  },
+};
+const TAB_SECTION = Object.fromEntries(Object.entries(FORM_SECTIONS).flatMap(([key, sec]) => sec.tabs.map(([tab]) => [tab, key])));
+
 export async function mountFormsView(container, options = {}) {
   const onGoto = options.onGoto;
-  container.innerHTML = `<div class="topbar"><div><h1>الاستمارات والسجلات</h1><div class="sub">إحالات القسم، طلبات تغيير الشعب، موافقات أولياء الأمور، كشوف الفعاليات واستمارات اعتمادها، واستمارة المهام الرسمية، وقوالب الشهادات، وتعهدات الالتزام بسياسات الانضباط</div></div></div><div class="tabs" role="tablist"><button class="tab active" data-tab="new">استمارة جديدة</button><button class="tab" data-tab="log">سجل الاستمارات</button><button class="tab" data-tab="events">ملفات الفعاليات</button><button class="tab" data-tab="official-task">المهام الرسمية</button><button class="tab" data-tab="attendance">كشف حضور فعالية</button><button class="tab" data-tab="candidates">كشف طلاب مرشحين لفعالية</button><button class="tab" data-tab="approval">استمارة اعتماد فعالية</button><button class="tab" data-tab="certificates">الشهادات</button><button class="tab" data-tab="pledges">تعهد الانضباط</button></div><div id="forms-content"></div>`;
+  const sectionKey = FORM_SECTIONS[options.section] ? options.section : (TAB_SECTION[options.tab] || "forms");
+  const section = FORM_SECTIONS[sectionKey];
+  const tabsHtml = section.tabs.length > 1
+    ? `<div class="tabs" role="tablist">${section.tabs.map(([key, label]) => `<button class="tab" data-tab="${key}">${label}</button>`).join("")}</div>`
+    : "";
+  container.innerHTML = `<div class="topbar"><div><h1>${section.title}</h1><div class="sub">${section.sub}</div></div></div>${tabsHtml}<div id="forms-content"></div>`;
   const content = container.querySelector("#forms-content");
   async function show(tab) {
     container.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
@@ -901,6 +934,10 @@ export async function mountFormsView(container, options = {}) {
       else if (tab === "certificates") await renderCertificates(content);
       else if (tab === "pledges") await renderPledges(content);
       else if (tab === "official-task") await renderOfficialTask(content);
+      else if (tab === "policies") {
+        renderPoliciesReference(content, {});
+        content.querySelector(".topbar")?.remove();
+      }
       else await renderEventApprovals(content);
     } catch (error) {
       console.error("تعذر تحميل قسم الاستمارات", error);
@@ -914,6 +951,7 @@ export async function mountFormsView(container, options = {}) {
     content.innerHTML = '<div class="empty" role="status">جارٍ تحميل البيانات…</div>';
     await renderDetail(content, options.formId, () => show("log"), onGoto);
   } else {
-    await show(options.tab || "new");
+    const tab = section.tabs.some(([key]) => key === options.tab) ? options.tab : section.tabs[0][0];
+    await show(tab);
   }
 }
