@@ -119,7 +119,10 @@ async function exportFormsExcel(forms) {
   await logAuditEvent("export_excel", { tableName: "departmentForms", count: forms.length });
 }
 
+// نسخة فاضية من استمارة موافقة ولي الأمر: بيانات الطالب أسطر تُعبّأ باليد.
+const BLANK_LINE = "..............................";
 function studentCard(student, hideSpecializationOnPrint = false) {
+  if (student?.blank) return `<div class="forms-student"><strong>اسم الطالب: ${BLANK_LINE.repeat(3)}</strong><span>الرقم الأكاديمي: ${BLANK_LINE}</span><span>الشعبة: ${BLANK_LINE}</span></div>`;
   if (!student) return '<div class="forms-student empty">لم يتم اختيار طالب بعد</div>';
   const average = student.finalCumulativeAverage;
   const specializationSpans = `<span${hideSpecializationOnPrint ? ' class="print-hide"' : ""}>رغبة التخصص: ${esc(student.specializationPreference ?? "") || "—"}</span><span${hideSpecializationOnPrint ? ' class="print-hide"' : ""}>الحد الأدنى للتخصص: ${esc(student.minSpecializationThreshold ?? "") || "—"}</span>`;
@@ -164,7 +167,7 @@ async function renderCreate(root, rerender) {
     <div id="form-student-area"><div id="form-student-picker"></div><div id="form-selected-student">${studentCard(null)}</div>
     <form id="department-form" class="forms-grid"><div id="form-dynamic" class="forms-grid forms-wide">${typeFields("school_admin")}</div>
       ${field("تاريخ الطلب", "createdDate", "date", true, today())}
-      <div class="forms-actions forms-wide"><button class="btn btn-primary" type="submit">حفظ الاستمارة</button></div>
+      <div class="forms-actions forms-wide"><button class="btn btn-primary" type="submit">حفظ الاستمارة</button><button class="btn btn-ghost" type="button" id="form-print-blank" style="display:none">طباعة نسخة فاضية بدون اسم الطالب</button></div>
     </form></div></div>`;
   const pickerRoot = root.querySelector("#form-student-picker");
   const cardRoot = root.querySelector("#form-selected-student");
@@ -215,9 +218,20 @@ async function renderCreate(root, rerender) {
   mountPickerForType("school_admin");
 
   const type = root.querySelector("#form-type");
+  const blankBtn = root.querySelector("#form-print-blank");
   type.addEventListener("change", async () => {
     mountPickerForType(type.value);
     renderDynamicFields(type.value);
+    blankBtn.style.display = FORM_TYPES[type.value]?.kind === "consent" ? "" : "none";
+  });
+  // تطبع استمارة موافقة واحدة ببيانات الفعالية المكتوبة فقط (الموضوع ونص
+  // الموافقة) وبيانات الطالب أسطر فاضية — بدون حفظ أي شيء بالسجل.
+  blankBtn.addEventListener("click", () => {
+    const values = Object.fromEntries(new FormData(root.querySelector("#department-form")).entries());
+    if (!String(values.subject || "").trim()) return notify("اكتب الموضوع / اسم الفعالية أولًا");
+    const def = FORM_TYPES[type.value];
+    printFormItem({ id: "blank", title: def.label, kind: def.kind, status: "pending", student: { blank: true }, createdDate: values.createdDate,
+      fields: { subject: values.subject, consentText: values.consentText } });
   });
   root.querySelector("#department-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -335,7 +349,7 @@ export function formDetailMarkup(item) {
   return `<button class="backlink" id="forms-back">رجوع لسجل الاستمارات</button><table class="forms-print" id="form-printable">
     <thead><tr><td>
       <div class="print-dept-line">قسم الإرشاد الأكاديمي والتوجيه المهني</div>
-      <div class="topbar"><div><h1>${esc(item.title)}</h1><div class="sub print-hide">تاريخ الطلب: ${esc(item.createdDate || "—")}</div></div>${statusPill(item.status)}</div>
+      <div class="topbar"><div><h1>${esc(item.title)}</h1><div class="sub print-hide">تاريخ الطلب: ${esc(item.createdDate || "—")}</div></div>${item.student?.blank ? "" : statusPill(item.status)}</div>
       <div class="card"><h2>بيانات الطالب</h2>${studentCard(item.student, item.kind === "consent")}</div>
     </td></tr></thead>
     <tbody><tr><td>
@@ -349,12 +363,15 @@ export function formDetailMarkup(item) {
   </table>`;
 }
 
-async function printFormDirect(id) {
+async function printFormDirect(id) { return printFormItem(null, id); }
+
+// item جاهز (نسخة فاضية) أو id يُقرأ من السجل.
+async function printFormItem(ready, id) {
   const popup = window.open("", "_blank");
   if (!popup) { notify("اسمح بفتح نافذة الطباعة في المتصفح."); return; }
   popup.document.body.textContent = "جارٍ تجهيز الاستمارة للطباعة…";
   try {
-    const item = await getDepartmentForm(id);
+    const item = ready || await getDepartmentForm(id);
     if (!item) throw new Error("الاستمارة غير موجودة");
     if (popup.closed) return;
     popup.document.open();
