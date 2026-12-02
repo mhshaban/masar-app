@@ -20,7 +20,7 @@ import { printMarkupInPopup } from "./print-popup.js?v=2026-10-12-event-approval
 import { renderEventFiles } from "./event-file-ui.js?v=2026-12-02-blank-consent-1";
 import { renderEventApprovals } from "./event-approval-ui.js?v=2026-11-24-two-templates-1";
 import { renderOfficialTask } from "./official-task-ui.js?v=2026-11-22-official-task-3";
-import { renderCertificates } from "./certificates-ui.js?v=2026-11-23-certificates-paper-1";
+import { renderCertificates } from "./certificates-ui.js?v=2026-12-02-ft-certs-1";
 import { printTeacherCards, shrinkPhoto } from "./teacher-id-card.js?v=2026-12-02-teacher-id-1";
 import { renderPledges } from "../discipline/pledge-ui.js?v=2026-11-30-discipline-1";
 import { renderPoliciesReference } from "../discipline/discipline-ui.js?v=2026-11-30-discipline-1";
@@ -1012,7 +1012,7 @@ export async function mountFormsView(container, options = {}) {
       else if (tab === "events") await renderEventFiles(content, { renderEditor: renderAttendanceEditor, printSheet: printAttendanceSheetDirect });
       else if (tab === "attendance") await renderAttendanceSheet(content, "attendance");
       else if (tab === "candidates") await renderAttendanceSheet(content, "candidates");
-      else if (tab === "certificates") await renderCertificates(content);
+      else if (tab === "certificates") await renderCertificates(content, { openId: options.certificateId });
       else if (tab === "pledges") await renderPledges(content);
       else if (tab === "official-task") await renderOfficialTask(content);
       else if (tab === "policies") {
