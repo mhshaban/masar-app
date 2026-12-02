@@ -21,7 +21,7 @@ const VIEW_LOADERS = {
   support: async () => (await import("./modules/support/support-ui.js?v=2026-12-01-review-fixes")).mountSupportView,
   stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-12-01-review-fixes")).mountComprehensiveStatsView,
   career: async () => (await import("./modules/career/career-ui.js?v=2026-12-01-review-fixes")).mountCareerView,
-  fieldTraining: async () => (await import("./modules/field-training/field-training-ui.js?v=2026-12-02-field-training-1")).mountFieldTrainingView,
+  fieldTraining: async () => (await import("./modules/field-training/field-training-ui.js?v=2026-12-02-field-training-2")).mountFieldTrainingView,
   promoted: async () => (await import("./modules/promoted/promoted-ui.js?v=2026-09-30-followup-status-1")).mountPromotedView,
   forms: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-02-teacher-photos-1")).mountFormsView,
   events: async () => (await import("./modules/forms/forms-ui.js?v=2026-12-02-teacher-photos-1")).mountFormsView,

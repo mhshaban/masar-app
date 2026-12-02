@@ -3,7 +3,7 @@
 // المستندات وسجل تغييرات الشركة، وسجل واحد لإعدادات الدفعة (id: "settings").
 // لا نخزّن هنا أي بيانات حساسة (الرقم الشخصي/الهواتف): ملف التصدير يقرؤها
 // من سجل الطالب لحظة التصدير فقط.
-import { list as listAll, get, save, bulkPut } from "../../services/cloud-runtime.js?v=2026-09-06-field-values-1";
+import { list as listAll, get, save, bulkPut, remove } from "../../services/cloud-runtime.js?v=2026-09-06-field-values-1";
 
 export const COLLECTION = "fieldTraining";
 export const SETTINGS_ID = "settings";
@@ -27,6 +27,31 @@ export const DOCS = [
   { key: "opportunityForm", label: "استمارة الفرص" },
   { key: "pledge", label: "تعهد التدريب (الطالب وولي الأمر)" },
   { key: "preSurvey", label: "الاستبانة القبلية" },
+];
+
+// مجالات التدريب كما في «استمارة الفرص» (صناعي / تجاري).
+export const TRAINING_FIELDS = {
+  "صناعي": ["إلكترونيات", "كهرباء", "صيانة أجهزة طبية", "صيانة وتقنيات الحاسوب", "لحام وفبركة", "سيارات + ديزل", "تبريد وتكييف", "سمكرة وصباغة السيارات", "القياس والتحكم", "التصميم الجرافيكي والطباعة", "تشغيل مكني", "صيانة الأجهزة المكتبية", "ميكاترونيكس"],
+  "تجاري": ["تقنيات وصيانة حاسوب", "صيانة الأجهزة الطبية", "التكنولوجيا الإبداعية والمعلومات", "ريادة الأعمال والابتكار", "إدارة الأعمال", "البيع بالتجزئة واللوجستية", "الخدمات المالية", "الوسائط المتعددة وتكنولوجيا المعلومات"],
+};
+export const OPPORTUNITY_SOURCES = [
+  { key: "ministry", label: "فرصة من الوزارة (مجموعة التدريب الميداني)" },
+  { key: "school", label: "فرصة من المدرسة" },
+  { key: "student", label: "فرصة خاصة (من الطالب)" },
+];
+export const COMPANY_FIELDS = [
+  ["name", "اسم الشركة"],
+  ["location", "المنطقة / الموقع"],
+  ["cr", "رقم السجل التجاري"],
+  ["workDays", "أيام العمل"],
+  ["hoursFrom", "الحضور"],
+  ["hoursTo", "الانصراف"],
+  ["contactName", "المسؤول عن التدريب"],
+  ["contactTitle", "المسمى الوظيفي"],
+  ["officePhone", "هاتف المكتب"],
+  ["mobile", "الهاتف النقال"],
+  ["email", "البريد الإلكتروني"],
+  ["notes", "ملاحظات"],
 ];
 
 // حقول التوزيعة القابلة للتعديل (غير الشركة التي لها مسار خاص بسجل تغييرات).
@@ -98,7 +123,9 @@ const excelDateText = (v) => {
 
 // sheets: { name: rows[][] } كما يرجعها readWorkbook. تختار الورقة التي
 // فيها عمود Std. No. (وتتجاهل الأوراق القديمة/الأمثلة إن لم تحمل الرقم).
-export function parseDistributionSheets(sheetNames, sheets) {
+// isConfirmed(sheetName, rowIndex, colIndex) اختيارية: تقرأ لون خلية الشركة
+// (الأخضر = مؤكدة) عند القراءة مع التنسيق.
+export function parseDistributionSheets(sheetNames, sheets, { isConfirmed = null } = {}) {
   let best = null;
   for (const name of sheetNames) {
     const rows = sheets[name] || [];
@@ -110,13 +137,17 @@ export function parseDistributionSheets(sheetNames, sheets) {
         if (idx >= 0) cols[key] = idx;
       }
       if (cols.academicId == null || cols.organization == null) continue;
-      const data = rows.slice(h + 1)
-        .filter((r) => r && clean(r[cols.academicId]))
-        .map((r) => {
-          const row = {};
-          for (const [key, idx] of Object.entries(cols)) row[key] = key === "from" || key === "to" ? excelDateText(r[idx]) : clean(r[idx]);
-          return row;
-        });
+      const data = [];
+      rows.forEach((r, ri) => {
+        if (ri <= h || !r || !clean(r[cols.academicId])) return;
+        const row = {};
+        for (const [key, idx] of Object.entries(cols)) row[key] = key === "from" || key === "to" ? excelDateText(r[idx]) : clean(r[idx]);
+        if (isConfirmed && row.organization) {
+          const v = isConfirmed(name, ri, cols.organization);
+          if (typeof v === "boolean") row.orgConfirmed = v;
+        }
+        data.push(row);
+      });
       // نفضّل الورقة ذات الأعمدة الأكثر (الورقة المعتمدة) ثم الأكثر صفوفًا.
       const score = Object.keys(cols).length * 10000 + data.length;
       if (!best || score > best.score) best = { sheet: name, rows: data, score };
@@ -157,6 +188,119 @@ export function applyOrganizationChange(placement, { organization, orgLocation, 
   };
 }
 
+// ---------- سجل الشركات ----------
+export const companyKey = (name) => clean(name).toLowerCase()
+  .replace(/[إأآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+  .replace(/[\s\-–_.,()]+/g, "");
+
+function genCompanyId() {
+  return `co-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export async function listCompanies() {
+  return (await listAll(COLLECTION)).filter((r) => r.kind === "company");
+}
+
+export function normalizeCompany(input, existing = null) {
+  const name = clean(input.name);
+  if (!name) throw new Error("اسم الشركة مطلوب.");
+  const seats = (input.seats || [])
+    .map((x) => ({ specialization: clean(x.specialization), count: Number(x.count) || 0 }))
+    .filter((x) => x.specialization && x.count > 0);
+  const next = { ...(existing || {}), id: existing?.id || input.id || genCompanyId(), kind: "company" };
+  for (const [key] of COMPANY_FIELDS) if (input[key] !== undefined) next[key] = clean(input[key]);
+  next.name = name;
+  next.track = ["صناعي", "تجاري"].includes(input.track) ? input.track : (existing?.track || "");
+  next.source = OPPORTUNITY_SOURCES.some((o) => o.key === input.source) ? input.source : (existing?.source || "ministry");
+  next.fields = Array.isArray(input.fields) ? input.fields.map(clean).filter(Boolean) : (existing?.fields || []);
+  next.seats = seats;
+  next.updatedAt = new Date().toISOString();
+  return next;
+}
+
+export async function saveCompany(input, companies = null) {
+  const all = companies || await listCompanies();
+  const existing = input.id ? all.find((c) => c.id === input.id) : null;
+  const next = normalizeCompany(input, existing);
+  const dup = all.find((c) => c.id !== next.id && companyKey(c.name) === companyKey(next.name));
+  if (dup) throw new Error(`الشركة «${dup.name}» مسجلة من قبل.`);
+  await save(COLLECTION, next);
+  if (!existing) await linkPlacementsToCompanies([next]);
+  return next;
+}
+
+export async function removeCompany(id, register = []) {
+  const used = register.filter((r) => r.companyId === id).length;
+  if (used) throw new Error(`لا يمكن حذف الشركة: موزع عليها ${used} طالب. انقلهم أولًا.`);
+  await remove(COLLECTION, id);
+}
+
+// يربط اسم الشركة المكتوب بسجل الشركات (بالمعرّف أو بتطابق الاسم).
+export function resolveCompany(companies, { companyId, organization } = {}) {
+  if (companyId) {
+    const byId = companies.find((c) => c.id === companyId);
+    if (byId) return byId;
+  }
+  const key = companyKey(organization);
+  return key ? companies.find((c) => companyKey(c.name) === key) || null : null;
+}
+
+// المقاعد والموزعون والمتبقي لكل شركة، إجمالًا ولكل تخصص.
+export function companyUsage(companies, register) {
+  return companies.map((c) => {
+    const students = register.filter((r) => r.companyId === c.id);
+    const total = (c.seats || []).reduce((a, x) => a + x.count, 0);
+    const bySpec = (c.seats || []).map((x) => {
+      const used = students.filter((r) => clean(r.specialization) === x.specialization).length;
+      return { ...x, used, left: x.count - used };
+    });
+    return { ...c, assigned: students.length, totalSeats: total, left: total ? total - students.length : null, bySpec };
+  });
+}
+
+// يقترح شركات للسجل من التوزيعة الحالية: الأسماء المؤكدة غير المسجلة.
+export function companiesFromRegister(register, companies) {
+  const known = new Set(companies.map((c) => companyKey(c.name)));
+  const found = new Map();
+  for (const r of register) {
+    if (!r.organization || !r.confirmed) continue;
+    const key = companyKey(r.organization);
+    if (known.has(key)) continue;
+    const item = found.get(key) || { name: clean(r.organization), location: clean(r.orgLocation), specs: new Map() };
+    if (!item.location && r.orgLocation) item.location = clean(r.orgLocation);
+    item.specs.set(clean(r.specialization), (item.specs.get(clean(r.specialization)) || 0) + 1);
+    found.set(key, item);
+  }
+  return [...found.values()].map((x) => ({
+    name: x.name,
+    location: x.location,
+    source: "ministry",
+    seats: [...x.specs].map(([specialization, count]) => ({ specialization, count })),
+  }));
+}
+
+// يثبّت companyId على التوزيعات غير المربوطة التي يطابق اسم شركتها شركة
+// من القائمة، حتى يبقى الربط لو تغيّر اسم الشركة لاحقًا في السجل.
+export async function linkPlacementsToCompanies(companies) {
+  if (!companies.length) return 0;
+  const byKey = new Map(companies.map((c) => [companyKey(c.name), c]));
+  const updates = (await listPlacements())
+    .filter((p) => !p.companyId && clean(p.organization) && byKey.has(companyKey(p.organization)))
+    .map((p) => ({ ...p, companyId: byKey.get(companyKey(p.organization)).id }));
+  if (updates.length) await bulkPut(COLLECTION, updates);
+  return updates.length;
+}
+
+export async function addCompaniesFromRegister(register) {
+  const companies = await listCompanies();
+  const list = companiesFromRegister(register, companies).map((c) => normalizeCompany(c));
+  if (list.length) {
+    await bulkPut(COLLECTION, list);
+    await linkPlacementsToCompanies(list);
+  }
+  return list;
+}
+
 // ---------- التحميل والدمج ----------
 export async function getSettings() {
   return { ...DEFAULT_SETTINGS, ...((await get(COLLECTION, SETTINGS_ID)) || {}) };
@@ -180,10 +324,11 @@ const isLevel3 = (s) => clean(s.level) === LEVEL;
 
 // كل طالب مستوى ثالث في سجل مسار يظهر بالسجل، حتى لو لم تُنشأ له توزيعة بعد.
 // الطلبة غير المسجلين في مسار لا يظهرون.
-export function buildRegister(students, placements) {
+export function buildRegister(students, placements, companies = []) {
   const byStudent = new Map(placements.map((p) => [String(p.studentId), p]));
   const rows = students.filter(isLevel3).map((s) => {
     const p = byStudent.get(String(s.id)) || null;
+    const company = p?.organization || p?.companyId ? resolveCompany(companies, p) : null;
     return {
       id: placementId(s.id),
       studentId: s.id,
@@ -193,8 +338,11 @@ export function buildRegister(students, placements) {
       section: s.section || p?.section || "",
       department: s.department || "",
       specialization: p?.specialization || s.department || "",
-      organization: p?.organization || "",
-      orgLocation: p?.orgLocation || "",
+      organization: company?.name || p?.organization || "",
+      orgLocation: p?.orgLocation || company?.location || "",
+      companyId: company?.id || null,
+      // الشركة مؤكدة ما لم تُعلَّم صراحة كملاحظة مبدئية.
+      confirmed: !!(p?.organization || company) && p?.orgConfirmed !== false,
       recommended: p?.recommended || "",
       transportation: p?.transportation || "",
       iloName: p?.iloName || "",
@@ -228,7 +376,8 @@ export function summarize(register) {
   const docsComplete = register.filter((r) => docsDone(r) === DOCS.length).length;
   const changed = register.filter((r) => r.history.some((h) => h.type !== "assign")).length;
   const companies = new Set(register.map((r) => r.organization).filter(Boolean)).size;
-  return { total, assigned, unassigned: total - assigned, docsComplete, changed, companies };
+  const tentative = register.filter((r) => r.organization && !r.confirmed).length;
+  return { total, assigned, unassigned: total - assigned, tentative, docsComplete, changed, companies };
 }
 
 function basePlacement(student, existing) {
@@ -273,6 +422,7 @@ export function planImport(rows, students, placements, { by = "", now = new Date
     for (const key of ["specialization", "section", "gpa", "area", "recommended", "transportation", "iloName", "iloMobile", "busNo"]) {
       if (row[key] !== undefined && row[key] !== "") p[key] = row[key];
     }
+    if (typeof row.orgConfirmed === "boolean") p.orgConfirmed = row.orgConfirmed;
     p.order = Number(row.no) || i + 1;
     p.studentName = student.name || p.studentName;
     p.academicId = student.academicId || p.academicId;
@@ -301,6 +451,9 @@ async function loadOrCreate(student) {
 export async function changeOrganization(student, change) {
   const p = await loadOrCreate(student);
   const next = applyOrganizationChange(p, change);
+  if (change.companyId !== undefined) next.companyId = change.companyId || null;
+  if (!clean(next.organization)) next.companyId = null;
+  if (typeof change.confirmed === "boolean") next.orgConfirmed = change.confirmed;
   next.updatedAt = new Date().toISOString();
   await save(COLLECTION, next);
   return next;
@@ -343,7 +496,7 @@ export function buildExportRows(register, students, settings) {
     const phones = Array.isArray(s.phones) ? s.phones.map(clean).filter(Boolean) : [];
     return {
       specialization: clean(r.specialization),
-      hasOrganization: !!clean(r.organization),
+      hasOrganization: !!clean(r.organization) && r.confirmed !== false,
       values: [
         i + 1,
         numOrText(settings.group),
@@ -376,7 +529,9 @@ export function buildExportRows(register, students, settings) {
 }
 
 export async function loadFieldTraining(listStudents) {
-  const [students, placements, settings] = await Promise.all([listStudents(), listPlacements(), getSettings()]);
-  const register = buildRegister(students, placements);
-  return { students, placements, settings, register, summary: summarize(register) };
+  const [students, records, settings] = await Promise.all([listStudents(), listAll(COLLECTION), getSettings()]);
+  const placements = records.filter((r) => r.kind === "placement");
+  const companies = records.filter((r) => r.kind === "company");
+  const register = buildRegister(students, placements, companies);
+  return { students, placements, companies, settings, register, summary: summarize(register), usage: companyUsage(companies, register) };
 }

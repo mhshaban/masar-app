@@ -6,6 +6,7 @@ import { clear, list } from "../src/services/cloud-runtime.js";
 import {
   parseDistributionSheets, applyOrganizationChange, buildRegister, planImport, importDistribution,
   changeOrganization, setDocument, listPlacements, buildExportRows, summarize, getSettings, DOCS, EXPORT_COLUMNS,
+  saveCompany, listCompanies, removeCompany, companyUsage, companiesFromRegister, addCompaniesFromRegister, companyKey, loadFieldTraining,
 } from "../src/modules/field-training/field-training-service.js";
 import { fillDistributionWorkbook, fillSheetXml } from "../src/modules/field-training/field-training-xlsx.js";
 import { unzip } from "../src/modules/stats/comprehensive-stats-xlsx.js";
@@ -86,7 +87,7 @@ test("register lists all level-3 students, docs and summary", async () => {
   const register = buildRegister(students, await listPlacements());
   assert.deepEqual(register.map((r) => r.studentId).sort(), ["s1", "s2"]);
   const s = summarize(register);
-  assert.deepEqual(s, { total: 2, assigned: 1, unassigned: 1, docsComplete: 1, changed: 1, companies: 1 });
+  assert.deepEqual(s, { total: 2, assigned: 1, unassigned: 1, tentative: 0, docsComplete: 1, changed: 1, companies: 1 });
   await setDocument(students[1], "photo", false);
   const again = buildRegister(students, await listPlacements());
   assert.equal(summarize(again).docsComplete, 0);
@@ -131,4 +132,51 @@ test("fillDistributionWorkbook keeps header, uses specialization styles and gree
   const wb = new TextDecoder().decode(files.find((f) => f.name === "xl/workbook.xml").bytes);
   assert.match(wb, /\$A\$1:\$Y\$3</);
   assert.equal(typeof fillSheetXml, "function");
+});
+
+test("parse reads the confirmed flag from the company cell colour when available", () => {
+  const sheets = { S: [header, row(1, 20240001, "GARMCO"), row(2, 20240002, "ملاحظة مبدئية"), row(3, 20240003, null)] };
+  const parsed = parseDistributionSheets(["S"], sheets, { isConfirmed: (name, ri) => ri === 1 });
+  assert.equal(parsed.rows[0].orgConfirmed, true);
+  assert.equal(parsed.rows[1].orgConfirmed, false);
+  assert.equal("orgConfirmed" in parsed.rows[2], false, "no company, no flag");
+  const plan = planImport(parsed.rows, students, []);
+  assert.equal(plan.records.find((r) => r.studentId === "s2").orgConfirmed, false);
+});
+
+test("tentative companies are flagged, counted and not green in the export", async () => {
+  await changeOrganization(students[0], { organization: "GARMCO" });
+  await changeOrganization(students[1], { organization: "افاد الطالب ان لديه موافقة", confirmed: false });
+  const register = buildRegister(students, await listPlacements());
+  assert.equal(summarize(register).tentative, 1);
+  const rows = buildExportRows(register, students, await getSettings());
+  assert.equal(rows.find((r) => r.values[8] === "طالب أول").hasOrganization, true);
+  assert.equal(rows.find((r) => r.values[8] === "طالب ثاني").hasOrganization, false);
+});
+
+test("company registry: seed from register, link placements, seats usage, rename keeps link, delete guard", async () => {
+  await changeOrganization(students[0], { organization: "Garmco ", orgLocation: "SITRA" });
+  await changeOrganization(students[1], { organization: "توصية", confirmed: false });
+  let data = await loadFieldTraining(async () => students);
+  const suggestions = companiesFromRegister(data.register, data.companies);
+  assert.deepEqual(suggestions.map((c) => c.name), ["Garmco"], "only confirmed companies are suggested");
+  const [co] = await addCompaniesFromRegister(data.register);
+  assert.equal(co.location, "SITRA");
+  assert.deepEqual(co.seats, [{ specialization: "الكهرباء", count: 1 }]);
+  assert.equal((await listPlacements()).find((p) => p.studentId === "s1").companyId, co.id);
+  await assert.rejects(saveCompany({ name: "garmco" }), /مسجلة من قبل/);
+  await saveCompany({ ...co, name: "GARMCO Aluminium", seats: [{ specialization: "الكهرباء", count: 3 }, { specialization: "السيارات", count: 0 }] });
+  data = await loadFieldTraining(async () => students);
+  const usage = data.usage.find((u) => u.id === co.id);
+  assert.equal(usage.assigned, 1);
+  assert.equal(usage.totalSeats, 3);
+  assert.equal(usage.left, 2);
+  assert.deepEqual(usage.bySpec, [{ specialization: "الكهرباء", count: 3, used: 1, left: 2 }]);
+  assert.equal(data.register.find((r) => r.studentId === "s1").organization, "GARMCO Aluminium", "renamed company follows the link");
+  await assert.rejects(removeCompany(co.id, data.register), /موزع عليها/);
+  const extra = await saveCompany({ name: "ALBA" });
+  await removeCompany(extra.id, data.register);
+  assert.equal((await listCompanies()).length, 1);
+  assert.equal(companyKey("إبراهيم كانو - تويوتا"), companyKey("ابراهيم كانو تويوتا"));
+  assert.equal(companyUsage([], []).length, 0);
 });

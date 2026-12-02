@@ -1,18 +1,19 @@
-import { notify, loadingHtml, errorHtml } from "../shared/ui-states.js?v=2026-09-06-polish-1";
+import { notify, confirmDialog, loadingHtml, errorHtml } from "../shared/ui-states.js?v=2026-09-06-polish-1";
 import { listStudents, invalidateStudentsCache } from "../students/students-service.js";
 import { getCurrentProfile } from "../../services/auth-service.js";
 import { ensureXlsx } from "../../services/vendor-loader.js?v=2026-09-07-academic-fix-1";
-import { readWorkbook } from "../../services/xlsx-parser.js";
 import {
-  DOCS, EDITABLE_FIELDS, loadFieldTraining, parseDistributionSheets, importDistribution,
+  DOCS, EDITABLE_FIELDS, TRAINING_FIELDS, OPPORTUNITY_SOURCES, COMPANY_FIELDS, loadFieldTraining,
+  saveCompany, removeCompany, resolveCompany, addCompaniesFromRegister, companiesFromRegister, parseDistributionSheets, importDistribution,
   changeOrganization, updatePlacementFields, setDocument, saveSettings, buildExportRows, docsDone, todayIso,
-} from "./field-training-service.js?v=2026-12-02-field-training-1";
-import { exportDistributionWorkbook } from "./field-training-xlsx.js?v=2026-12-02-field-training-1";
+} from "./field-training-service.js?v=2026-12-02-field-training-2";
+import { exportDistributionWorkbook } from "./field-training-xlsx.js?v=2026-12-02-field-training-2";
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dash = (v) => (v == null || v === "" ? "—" : esc(v));
 const TABS = [
   { key: "register", label: "سجل التوزيع" },
+  { key: "companies", label: "الشركات والفرص" },
   { key: "docs", label: "المستندات" },
   { key: "changes", label: "سجل التغييرات" },
   { key: "settings", label: "بيانات الدفعة" },
@@ -37,6 +38,8 @@ function filterRows(rows, f) {
     if (f.organization && r.organization !== f.organization) return false;
     if (f.status === "assigned" && !r.organization) return false;
     if (f.status === "unassigned" && r.organization) return false;
+    if (f.status === "tentative" && !(r.organization && !r.confirmed)) return false;
+    if (f.status === "unlinked" && !(r.organization && !r.companyId)) return false;
     if (f.status === "changed" && !r.history.some((h) => h.type !== "assign")) return false;
     if (f.status === "docsMissing" && docsDone(r) === DOCS.length) return false;
     if (f.status === "docsComplete" && docsDone(r) !== DOCS.length) return false;
@@ -60,10 +63,11 @@ function filtersHtml(data, f, statusOptions) {
 
 function summaryHtml(s) {
   const tile = (label, value) => `<div class="card stat"><div class="label">${label}</div><div class="value">${value}</div></div>`;
-  return `<div class="grid g5" style="margin-bottom:16px;">
+  return `<div class="grid g3" style="margin-bottom:16px;">
     ${tile("طلبة المستوى الثالث", s.total)}
     ${tile("موزعون على شركات", s.assigned)}
     ${tile("بدون شركة", s.unassigned)}
+    ${tile("شركة غير مؤكدة", s.tentative)}
     ${tile("عدد الشركات", s.companies)}
     ${tile("مستنداتهم مكتملة", s.docsComplete)}
   </div>`;
@@ -81,7 +85,7 @@ function registerHtml(rows) {
       <td><strong>${esc(r.name)}</strong><div class="hint" style="margin:0;">${esc(r.academicId)}</div></td>
       <td>${dash(r.section)}</td>
       <td>${dash(r.specialization)}</td>
-      <td>${r.organization ? esc(r.organization) : '<span class="pill pill-warning">بدون شركة</span>'}</td>
+      <td>${r.organization ? `${esc(r.organization)}${r.confirmed ? "" : ' <span class="pill pill-warning">غير مؤكدة</span>'}` : '<span class="pill pill-warning">بدون شركة</span>'}</td>
       <td>${dash(r.orgLocation)}</td>
       <td>${dash(r.recommended)}</td>
       <td>${dash(r.transportation)}</td>
@@ -119,6 +123,91 @@ function changesHtml(register) {
     <tbody>${items.map((h) => `<tr><td>${dash(h.date)}</td><td><button class="link-btn" data-edit="${esc(h.studentId)}">${esc(h.name)}</button></td><td>${dash(h.section)}</td><td>${dash(h.from)}</td><td>${h.to ? esc(h.to) : '<span class="pill pill-warning">بدون شركة</span>'}</td><td>${dash(h.reason)}</td><td>${dash(h.by)}</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
+function companiesHtml(usage, suggestions) {
+  const sourceLabel = (k) => OPPORTUNITY_SOURCES.find((o) => o.key === k)?.label.replace(/ \(.*\)$/, "") || "—";
+  const rows = [...usage].sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  return `<div class="card" style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+      <p class="hint" style="margin:0;flex:1;min-width:260px;">سجل الشركات حسب «استمارة الفرص»: بيانات الشركة والمسؤول، ومجالات التدريب، وعدد المقاعد لكل تخصص. التوزيع يرتبط بالشركة ويُحسب المتبقي تلقائيًا.</p>
+      <div class="forms-actions">
+        ${suggestions.length ? `<button class="btn btn-ghost" type="button" id="ft-co-seed">إضافة ${suggestions.length} شركة من التوزيعة</button>` : ""}
+        <button class="btn btn-primary" type="button" id="ft-co-add">إضافة شركة</button>
+      </div>
+    </div>
+    ${rows.length ? `<div class="card"><div class="tablewrap"><table>
+      <thead><tr><th>الشركة</th><th>المنطقة</th><th>المسار</th><th>نوع الفرصة</th><th>المقاعد</th><th>الموزعون</th><th>المتبقي</th><th>المسؤول</th><th>الهاتف</th><th></th></tr></thead>
+      <tbody>${rows.map((c) => `<tr>
+        <td><button class="link-btn" data-co-students="${esc(c.id)}"><strong>${esc(c.name)}</strong></button>${c.bySpec.length ? `<div class="hint" style="margin:0;">${c.bySpec.map((x) => `${esc(x.specialization)}: ${x.used}/${x.count}`).join(" · ")}</div>` : ""}</td>
+        <td>${dash(c.location)}</td>
+        <td>${dash(c.track)}</td>
+        <td>${esc(sourceLabel(c.source))}</td>
+        <td class="num">${c.totalSeats || "—"}</td>
+        <td class="num">${c.assigned}</td>
+        <td class="num">${c.left == null ? "—" : c.left < 0 ? `<span class="pill pill-critical">${c.left}</span>` : c.left}</td>
+        <td>${dash(c.contactName)}</td>
+        <td>${dash(c.mobile || c.officePhone)}</td>
+        <td><div class="forms-actions"><button class="link-btn" data-co-edit="${esc(c.id)}">تعديل</button><button class="link-btn forms-danger" data-co-remove="${esc(c.id)}">حذف</button></div></td>
+      </tr>`).join("")}</tbody></table></div></div>` : '<div class="card"><div class="empty">لا توجد شركات مسجلة بعد. أضف شركة أو أضف الشركات المؤكدة من التوزيعة الحالية.</div></div>'}`;
+}
+
+function openCompanyDialog(company, specializations, onSave) {
+  const c = company || { source: "ministry", seats: [], fields: [] };
+  const dialog = document.createElement("dialog");
+  dialog.className = "user-edit-dialog";
+  dialog.style.width = "min(760px, calc(100vw - 32px))";
+  dialog.dir = "rtl";
+  const seatsMap = new Map((c.seats || []).map((x) => [x.specialization, x.count]));
+  const specs = [...new Set([...specializations, ...seatsMap.keys()])].filter(Boolean);
+  const fieldsFor = (track) => track ? TRAINING_FIELDS[track] : [...TRAINING_FIELDS["صناعي"], ...TRAINING_FIELDS["تجاري"]];
+  const fieldBoxes = (track) => [...new Set(fieldsFor(track))].map((f) => `<label style="display:inline-flex;gap:5px;align-items:center;font-size:12.5px;margin-inline-end:12px;"><input type="checkbox" name="fields" value="${esc(f)}" ${(c.fields || []).includes(f) ? "checked" : ""}>${esc(f)}</label>`).join("");
+  const field = ([key, label], extra = "") => `<label class="user-edit-field" style="flex:1;min-width:${key === "name" || key === "notes" ? 60 : 28}%;">${esc(label)}<input name="${key}" value="${esc(c[key])}" ${extra}></label>`;
+  dialog.innerHTML = `<form method="dialog" novalidate>
+    <div class="user-edit-head"><div><h2>${c.id ? "تعديل شركة" : "إضافة شركة"}</h2><p>حسب بيانات «استمارة الفرص».</p></div><button type="button" class="user-edit-close" data-close aria-label="إغلاق">×</button></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+      ${field(COMPANY_FIELDS[0], "required")}
+      <label class="user-edit-field" style="flex:1;min-width:28%;">المسار<select name="track" style="padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:inherit;font-family:inherit;"><option value="">الاثنين</option>${["صناعي", "تجاري"].map((t) => `<option ${c.track === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label class="user-edit-field" style="flex:1;min-width:60%;">نوع الفرصة<select name="source" style="padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--surface);color:inherit;font-family:inherit;">${OPPORTUNITY_SOURCES.map((o) => `<option value="${o.key}" ${c.source === o.key ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select></label>
+      ${COMPANY_FIELDS.slice(1).map((f) => field(f)).join("")}
+    </div>
+    <div><h3 style="margin:0 0 6px;font-size:14px;">مجالات التدريب</h3><div class="ft-fields">${fieldBoxes(c.track)}</div></div>
+    <div><h3 style="margin:0 0 6px;font-size:14px;">المقاعد لكل تخصص</h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">${specs.map((sp) => `<label class="user-edit-field" style="flex:0 0 150px;">${esc(sp)}<input type="number" min="0" data-seat="${esc(sp)}" value="${esc(seatsMap.get(sp) ?? "")}"></label>`).join("")}</div>
+    </div>
+    <p class="ft-error" role="alert" style="color:var(--critical);margin:0;" hidden></p>
+    <div class="user-edit-actions"><button class="btn btn-primary" type="submit">حفظ</button><button class="btn btn-ghost" type="button" data-close>إلغاء</button></div>
+  </form>`;
+  document.body.appendChild(dialog);
+  const form = dialog.querySelector("form");
+  const close = () => { if (dialog.open) dialog.close(); dialog.remove(); };
+  dialog.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
+  dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+  form.track.addEventListener("change", () => {
+    const checked = new Set([...form.querySelectorAll('input[name="fields"]:checked')].map((x) => x.value));
+    c.fields = [...checked];
+    form.querySelector(".ft-fields").innerHTML = fieldBoxes(form.track.value);
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const err = form.querySelector(".ft-error");
+    err.hidden = true;
+    const input = { id: c.id, track: form.track.value, source: form.source.value };
+    for (const [key] of COMPANY_FIELDS) input[key] = form[key].value;
+    input.fields = [...form.querySelectorAll('input[name="fields"]:checked')].map((x) => x.value);
+    input.seats = [...form.querySelectorAll("[data-seat]")].map((x) => ({ specialization: x.dataset.seat, count: x.value }));
+    const btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    try {
+      await onSave(input);
+      close();
+    } catch (error) {
+      err.textContent = error.message || "تعذر الحفظ.";
+      err.hidden = false;
+      btn.disabled = false;
+    }
+  });
+  dialog.showModal();
+  form.name.focus();
+}
+
 function settingsHtml(settings) {
   const field = (name, label) => `<label class="hint" style="flex:1;min-width:180px;">${label}<input name="${name}" value="${esc(settings[name] ?? "")}" style="${inputStyle}"></label>`;
   return `<form class="card ft-settings" style="display:flex;flex-direction:column;gap:10px;">
@@ -137,7 +226,9 @@ function historyListHtml(history) {
     <div class="meta">${esc(h.date)}${h.reason ? ` · السبب: ${esc(h.reason)}` : ""}${h.by ? ` · ${esc(h.by)}` : ""}</div></div></li>`).join("")}</ul>`;
 }
 
-function openEditDialog(row, student, companies, onSaved) {
+function openEditDialog(row, student, data, onSaved) {
+  const registry = data.companies;
+  const companies = uniqueSorted([...registry.map((c) => c.name), ...data.register.map((r) => r.organization)]);
   const dialog = document.createElement("dialog");
   dialog.className = "user-edit-dialog";
   dialog.style.width = "min(680px, calc(100vw - 32px))";
@@ -148,6 +239,10 @@ function openEditDialog(row, student, companies, onSaved) {
       <label class="user-edit-field" style="flex:2;min-width:220px;">الشركة<input name="organization" list="ft-companies" value="${esc(row.organization)}"></label>
       <datalist id="ft-companies">${companies.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist>
       <label class="user-edit-field" style="flex:1;min-width:160px;">موقع الشركة<input name="orgLocation" value="${esc(row.orgLocation)}"></label>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
+      <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;font-weight:700;"><input type="checkbox" name="confirmed" ${row.organization && !row.confirmed ? "" : "checked"}> الشركة مؤكدة (موافقة رسمية)</label>
+      <span class="hint ft-seat-hint" style="margin:0;"></span>
     </div>
     <div class="ft-change" hidden style="display:flex;gap:10px;flex-wrap:wrap;">
       <label class="user-edit-field" style="flex:3;min-width:240px;">سبب تغيير الشركة (إلزامي)<input name="reason" placeholder="مثال: طلب الشركة، فرصة خاصة، عدم مواءمة التخصص"></label>
@@ -170,8 +265,18 @@ function openEditDialog(row, student, companies, onSaved) {
     changeBox.hidden = !(original && next !== original);
     changeBox.style.display = changeBox.hidden ? "none" : "flex";
   };
+  const seatHint = dialog.querySelector(".ft-seat-hint");
+  const syncSeats = () => {
+    const company = resolveCompany(registry, { organization: form.organization.value });
+    if (!company) { seatHint.textContent = form.organization.value.trim() ? "غير مسجلة في سجل الشركات." : ""; return; }
+    const u = data.usage.find((x) => x.id === company.id);
+    const spec = u?.bySpec.find((x) => x.specialization === (row.specialization || "").trim());
+    if (!form.orgLocation.value && company.location) form.orgLocation.value = company.location;
+    seatHint.textContent = spec ? `مقاعد ${spec.specialization}: ${spec.used} من ${spec.count} (المتبقي ${spec.left})` : (u?.totalSeats ? `المقاعد: ${u.assigned} من ${u.totalSeats}` : "مسجلة في سجل الشركات.");
+  };
   syncChange();
-  form.organization.addEventListener("input", syncChange);
+  syncSeats();
+  form.organization.addEventListener("input", () => { syncChange(); syncSeats(); });
   const close = () => { if (dialog.open) dialog.close(); dialog.remove(); };
   dialog.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", close));
   dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
@@ -191,8 +296,11 @@ function openEditDialog(row, student, companies, onSaved) {
     try {
       const fields = Object.fromEntries(EDITABLE_FIELDS.filter(([k]) => k !== "orgLocation").map(([k]) => [k, form[k].value]));
       await updatePlacementFields(student, fields);
+      const company = resolveCompany(registry, { organization });
       await changeOrganization(student, {
-        organization,
+        organization: company?.name || organization,
+        companyId: company?.id || null,
+        confirmed: !!form.confirmed.checked,
         orgLocation: form.orgLocation.value,
         reason: form.reason.value,
         date: form.date.value,
@@ -242,6 +350,34 @@ export async function mountFieldTrainingView(container, options = {}) {
       });
       return;
     }
+    if (active === "companies") {
+      const suggestions = companiesFromRegister(data.register, data.companies);
+      content.innerHTML = companiesHtml(data.usage, suggestions);
+      const specializations = uniqueSorted(data.register.map((r) => (r.specialization || "").trim()));
+      const onSave = async (input) => { await saveCompany(input, data.companies); notify("تم حفظ الشركة."); await load(); render(); };
+      content.querySelector("#ft-co-add").addEventListener("click", () => openCompanyDialog(null, specializations, onSave));
+      content.querySelector("#ft-co-seed")?.addEventListener("click", async (e) => {
+        e.currentTarget.disabled = true;
+        try {
+          const added = await addCompaniesFromRegister(data.register);
+          notify(`تم إضافة ${added.length} شركة إلى السجل، وعدد مقاعد كل شركة مبدئيًا = عدد الموزعين عليها.`);
+          await load(); render();
+        } catch (error) { notify(error.message || "تعذرت الإضافة."); }
+      });
+      content.querySelectorAll("[data-co-edit]").forEach((b) => b.addEventListener("click", () => openCompanyDialog(data.companies.find((c) => c.id === b.dataset.coEdit), specializations, onSave)));
+      content.querySelectorAll("[data-co-remove]").forEach((b) => b.addEventListener("click", async () => {
+        const company = data.companies.find((c) => c.id === b.dataset.coRemove);
+        if (!(await confirmDialog(`حذف الشركة «${company.name}» من السجل؟`))) return;
+        try { await removeCompany(company.id, data.register); notify("تم حذف الشركة."); await load(); render(); } catch (error) { notify(error.message); }
+      }));
+      content.querySelectorAll("[data-co-students]").forEach((b) => b.addEventListener("click", () => {
+        const company = data.companies.find((c) => c.id === b.dataset.coStudents);
+        Object.assign(filters, { query: "", specialization: "", section: "", status: "", organization: company.name });
+        active = "register";
+        render();
+      }));
+      return;
+    }
     if (active === "changes") {
       content.innerHTML = changesHtml(data.register);
       bindEdit();
@@ -249,7 +385,7 @@ export async function mountFieldTrainingView(container, options = {}) {
     }
     const statusOptions = active === "docs"
       ? [["", "الكل"], ["docsMissing", "مستندات ناقصة"], ["docsComplete", "مستندات مكتملة"]]
-      : [["", "الكل"], ["assigned", "موزعون على شركة"], ["unassigned", "بدون شركة"], ["changed", "تغيّرت شركتهم"]];
+      : [["", "الكل"], ["assigned", "موزعون على شركة"], ["unassigned", "بدون شركة"], ["tentative", "شركة غير مؤكدة"], ["unlinked", "شركة غير مسجلة في السجل"], ["changed", "تغيّرت شركتهم"]];
     if (!statusOptions.some(([v]) => v === filters.status)) filters.status = "";
     const rows = filterRows(data.register, filters);
     content.innerHTML = filtersHtml(data, filters, statusOptions) + (active === "docs" ? docsHtml(rows) : registerHtml(rows));
@@ -287,8 +423,7 @@ export async function mountFieldTrainingView(container, options = {}) {
       const row = data.register.find((r) => String(r.studentId) === btn.dataset.edit);
       const student = data.students.find((s) => String(s.id) === btn.dataset.edit);
       if (!row || !student) return;
-      const companies = uniqueSorted(data.register.map((r) => r.organization));
-      openEditDialog(row, student, companies, async () => { await load(); render(); });
+      openEditDialog(row, student, data, async () => { await load(); render(); });
     }));
   }
 
@@ -309,9 +444,27 @@ export async function mountFieldTrainingView(container, options = {}) {
     e.target.value = "";
     if (!file) return;
     try {
-      await ensureXlsx();
-      const { sheetNames, sheets } = await readWorkbook(file);
-      const parsed = parseDistributionSheets(sheetNames, sheets);
+      const XLSX = await ensureXlsx();
+      const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellStyles: true });
+      const sheets = {};
+      for (const name of wb.SheetNames) sheets[name] = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: null, raw: true, blankrows: true });
+      // لون خلية الشركة: الأخضر = موافقة مؤكدة، وغيره = ملاحظة مبدئية.
+      // إذا ما فيه ولا خلية خضراء بالعمود (ملف بلا ألوان) ما نحكم على شي.
+      const GREEN = new Set(["92D050", "00B050"]);
+      const greenSheets = new Map();
+      const fillOf = (ws, r, c) => String(ws[XLSX.utils.encode_cell({ r, c })]?.s?.fgColor?.rgb || "").toUpperCase().slice(-6);
+      const isConfirmed = (name, ri, ci) => {
+        const ws = wb.Sheets[name];
+        const range = XLSX.utils.decode_range(ws["!ref"] || "A1");
+        if (!greenSheets.has(name)) {
+          let any = false;
+          for (let r = range.s.r + 1; r <= range.e.r && !any; r++) any = GREEN.has(fillOf(ws, r, range.s.c + ci));
+          greenSheets.set(name, any);
+        }
+        if (!greenSheets.get(name)) return undefined;
+        return GREEN.has(fillOf(ws, range.s.r + ri, range.s.c + ci));
+      };
+      const parsed = parseDistributionSheets(wb.SheetNames, sheets, { isConfirmed });
       invalidateStudentsCache();
       const students = await listStudents();
       const plan = await importDistribution(parsed.rows, students, { by: currentUserName() });
