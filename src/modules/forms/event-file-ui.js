@@ -24,6 +24,9 @@ function timeRange({ startTime, endTime }) {
 }
 
 // خطاب موافقة لكل طالب بصفحة مستقلة، بقالب الطباعة الموحّد.
+// طالب بـ blank: true = نسخة فاضية: بيانات الفعالية معبّأة وبيانات الطالب
+// أسطر فارغة تُعبّأ باليد.
+const BLANK_LINE = "..............................";
 function consentLettersMarkup(event, students) {
   const text = consentTextOf(event);
   const when = [dayOf(event), event.date].filter(Boolean).join(" ") || "—";
@@ -35,8 +38,9 @@ function consentLettersMarkup(event, students) {
     <tbody><tr><td>
       <div class="card"><h2>بيانات الطالب</h2>
         <div class="tablewrap"><table>
-          <tr><th>اسم الطالب</th><td colspan="3"><strong>${esc(s.name)}</strong></td></tr>
-          <tr><th>الرقم الأكاديمي</th><td>${esc(s.academicId || s.id) || "—"}</td><th>الشعبة</th><td>${esc(s.section) || "—"}</td></tr>
+          ${s.blank ? `<tr><th>اسم الطالب</th><td colspan="3">${BLANK_LINE.repeat(3)}</td></tr>
+          <tr><th>الرقم الأكاديمي</th><td>${BLANK_LINE}</td><th>الشعبة</th><td>${BLANK_LINE}</td></tr>` : `<tr><th>اسم الطالب</th><td colspan="3"><strong>${esc(s.name)}</strong></td></tr>
+          <tr><th>الرقم الأكاديمي</th><td>${esc(s.academicId || s.id) || "—"}</td><th>الشعبة</th><td>${esc(s.section) || "—"}</td></tr>`}
         </table></div>
       </div>
       <div class="card"><h2>بيانات الفعالية</h2>
@@ -122,6 +126,7 @@ async function renderDetail(root, id, nav, printSheet) {
             <select id="letters-scope" style="padding:8px 12px; border-radius:9px; border:1px solid var(--border); font-family:inherit; background:var(--surface); color:inherit;">
               <option value="all">خطابات لكل المرشحين (${c.total})</option>
               <option value="pending">لمن لم يرد فقط (${c.pending})</option>
+              <option value="blank">نسخة فاضية بدون اسم الطالب</option>
             </select>
             <button class="btn btn-ghost" type="button" id="print-letters">طباعة خطابات الموافقة</button>
           </div>
@@ -157,6 +162,7 @@ async function renderDetail(root, id, nav, printSheet) {
     root.querySelector("#print-attendance").addEventListener("click", async () => printSheet({ ...(await withTeacherPhones(event)), students: approvedStudents(event), kind: "attendance" }));
     root.querySelector("#print-letters").addEventListener("click", () => {
       const scope = root.querySelector("#letters-scope").value;
+      if (scope === "blank") { printMarkupInPopup(`خطاب موافقة (نسخة فاضية) — ${event.title}`, consentLettersMarkup(event, [{ blank: true }])); return; }
       const students = scope === "pending" ? (event.students || []).filter((s) => consentOf(event, s) === "pending") : event.students || [];
       if (!students.length) { notify("لا يوجد طلبة بانتظار الرد"); return; }
       printMarkupInPopup(`خطابات موافقة — ${event.title}`, consentLettersMarkup(event, students));
