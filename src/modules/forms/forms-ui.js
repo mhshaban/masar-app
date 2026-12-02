@@ -485,7 +485,7 @@ async function renderTeachers(root, { query = "", page = 0, editTeacher = null, 
       await issueTeacherCards(all, popup);
     } catch (error) { if (!popup.closed) popup.close(); notify(error.message || "تعذّر إصدار البطاقات."); }
   });
-.forEach((button) => button.addEventListener("click", async () => {
+  tableRoot.querySelectorAll("[data-edit-teacher]").forEach((button) => button.addEventListener("click", async () => {
     const teacher = teachers.find((item) => item.id === button.dataset.editTeacher);
     await renderTeachers(root, { query, page, editTeacher: teacher });
     root.querySelector("#teacher-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
