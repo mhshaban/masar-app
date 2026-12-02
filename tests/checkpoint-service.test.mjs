@@ -116,3 +116,64 @@ test('old course name «الرسم الفني» is imported as «الرسم ال
   const parsed = parseCheckpointRows(rows);
   assert.equal(parsed.get('2025001').subjects[0].name, 'الرسم التقني');
 });
+
+// ── كشوف المعلمين + الرفع المتعدد + الدمج (2026-12-02) ─────────────────────
+import { parseGradebookRows, isGradebookSheet, combineParsed, mergeCheckpointRecords, mergeAndCommitCheckpointRecords } from '../src/modules/grades/checkpoint-service.js';
+
+const gradebook = (rows) => [
+  ['م', 'الرقم الأكاديمي', 'اسم الطالب', 'الملاحظة المنظمة', null, 'الاختبارات', null, null],
+  [null, null, null, 'وقفة 1', 'وقفة 2', 'اختبار\n 1', 'اختبار\n 2', 'المجموع'],
+  [null, null, null, 'سلوك', 'أداء', null, null, null],
+  [null, null, null, 4, 4, 25, 25, 50],
+  ...rows,
+];
+
+test('teacher gradebook: picks «اختبار N» for the checkpoint; blank = not entered, 0 = absent', () => {
+  const rows = gradebook([
+    [1, 2025001, 'أحمد علي', 4, 4, 15, 20, 35],
+    [2, 2025002, 'سالم حسن', 4, 4, 10, 0, 10],
+    [3, 2025003, 'فارغ', 4, 4, 12, null, 12],
+  ]);
+  assert.ok(isGradebookSheet(rows));
+  const p2 = parseGradebookRows(rows, { checkpoint: 2, subjectName: 'التربية الإسلامية' });
+  assert.equal(p2.size, 2);
+  assert.deepEqual(p2.get('2025001').subjects[0], { code: '', name: 'التربية الإسلامية', score: 20, maxScore: 25, pct: 80, status: null });
+  assert.equal(p2.get('2025002').subjects[0].status, 'absent');
+  const p1 = parseGradebookRows(rows, { checkpoint: 1, subjectName: 'التربية الإسلامية' });
+  assert.equal(p1.get('2025003').subjects[0].pct, 48);
+  assert.throws(() => parseGradebookRows(rows, { checkpoint: 2 }), /المقرر/);
+});
+
+test('combineParsed joins many files; merge keeps other subjects + send fields and fills code', () => {
+  const a = parseGradebookRows(gradebook([[1, 2025001, 'أحمد علي', 4, 4, 15, 20, 35]]), { checkpoint: 2, subjectName: 'التربية الإسلامية' });
+  const b = parseGradebookRows(gradebook([[1, 2025001, 'أحمد علي', 4, 4, 15, 15, 30], [2, 2025002, 'سالم حسن', 4, 4, 1, 25, 26]]), { checkpoint: 2, subjectName: 'اللغة العربية' });
+  const parsed = combineParsed([a, b]);
+  assert.equal(parsed.get('2025001').subjects.length, 2);
+  const { records } = buildCheckpointRecords(parsed, students, { checkpoint: 2, term: 'ف1' });
+  const existing = [
+    { id: records[0].id.replace('-2-', '-1-'), studentId: '2025001', checkpoint: 1, term: 'ف1', subjects: [{ code: 'دين 801', name: 'التربية الإسلامية', score: 10, maxScore: 25, pct: 40 }] },
+    { id: records.find((r) => r.studentId === '2025002').id, studentId: '2025002', checkpoint: 2, term: 'ف1', reportSentAt: 'x', subjects: [{ code: 'ريض 801', name: 'الرياضيات', score: 20, maxScore: 25, pct: 80 }] },
+  ];
+  const { records: merged, added } = mergeCheckpointRecords(records, existing);
+  const ahmed = merged.find((r) => r.studentId === '2025001');
+  assert.equal(ahmed.subjects.find((s) => s.name === 'التربية الإسلامية').code, 'دين 801');
+  const salem = merged.find((r) => r.studentId === '2025002');
+  assert.equal(salem.subjects.length, 2);
+  assert.equal(salem.reportSentAt, 'x');
+  assert.equal(salem.averagePct, 90);
+  assert.equal(added, 3);
+});
+
+test('mergeAndCommit never deletes records and updates an existing subject in place', async () => {
+  const first = parseGradebookRows(gradebook([[1, 2025001, 'أحمد علي', 4, 4, 15, 20, 35], [2, 2025002, 'سالم حسن', 4, 4, 1, 25, 26]]), { checkpoint: 2, subjectName: 'التربية الإسلامية' });
+  await mergeAndCommitCheckpointRecords(buildCheckpointRecords(first, students, { checkpoint: 2, term: 'ف1' }).records, { checkpoint: 2, term: 'ف1' });
+  const second = parseGradebookRows(gradebook([[1, 2025001, 'أحمد علي', 4, 4, 15, 22, 37]]), { checkpoint: 2, subjectName: 'التربية الإسلامية' });
+  const res = await mergeAndCommitCheckpointRecords(buildCheckpointRecords(second, students, { checkpoint: 2, term: 'ف1' }).records, { checkpoint: 2, term: 'ف1' });
+  assert.equal(res.updated, 1);
+  const all = await list(COLLECTION);
+  assert.equal(all.length, 2);
+  const ahmed = all.find((r) => r.studentId === '2025001');
+  assert.equal(ahmed.subjects.length, 1);
+  assert.equal(ahmed.subjects[0].score, 22);
+  assert.equal(ahmed.subjects[0].prev.score, 20);
+});

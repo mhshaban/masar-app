@@ -5,7 +5,7 @@
 import { bulkPut } from "../../services/cloud-runtime.js";
 import { buildStudentReport, downloadBlob } from "./checkpoint-send.js?v=2026-11-30-one-page-1";
 import { emailSubject, emailHtml } from "./checkpoint-report.js?v=2026-11-30-one-page-1";
-import { COLLECTION } from "./checkpoint-service.js?v=2026-11-21-course-codes-1";
+import { COLLECTION } from "./checkpoint-service.js?v=2026-12-02-multi-file-1";
 import { createZip } from "./zip-writer.js?v=2026-11-21-course-codes-1";
 import { WINDOWS_SCRIPT, MAC_SCRIPT, MAC_OUTLOOK_SCRIPT } from "./send-scripts.js?v=2026-11-21-course-codes-1";
 
