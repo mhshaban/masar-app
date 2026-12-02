@@ -20,6 +20,7 @@ import { renderEventFiles } from "./event-file-ui.js?v=2026-12-02-blank-consent-
 import { renderEventApprovals } from "./event-approval-ui.js?v=2026-11-24-two-templates-1";
 import { renderOfficialTask } from "./official-task-ui.js?v=2026-11-22-official-task-3";
 import { renderCertificates } from "./certificates-ui.js?v=2026-11-23-certificates-paper-1";
+import { printTeacherCards, shrinkPhoto } from "./teacher-id-card.js?v=2026-12-02-teacher-id-1";
 import { renderPledges } from "../discipline/pledge-ui.js?v=2026-11-30-discipline-1";
 import { renderPoliciesReference } from "../discipline/discipline-ui.js?v=2026-11-30-discipline-1";
 
@@ -420,6 +421,29 @@ async function renderDetail(root, id, back, onGoto) {
 
 const TEACHERS_PAGE_SIZE = 25;
 
+// إصدار بطاقة/بطاقات المعلمين: الصورة من مجلد مسار (باسم الرقم الشخصي) أولًا،
+// ثم الصورة القديمة المحفوظة في السحابة، وإلا يظهر رسم بديل مكان الصورة.
+async function issueTeacherCards(teachers, popup = null) {
+  const target = popup || window.open("", "_blank");
+  if (!target) { notify("اسمح بفتح نافذة الطباعة في المتصفح."); return; }
+  if (!popup) target.document.body.textContent = "جارٍ تجهيز البطاقة…";
+  const local = await findTeacherPhotos(teachers, { prompt: false, refresh: false }).catch(() => ({ matches: new Map() }));
+  const entries = [];
+  let missing = 0;
+  for (const teacher of teachers) {
+    let photoUrl = "";
+    try {
+      const match = local.matches?.get(String(teacher.id));
+      if (match) photoUrl = await shrinkPhoto(await match.handle.getFile());
+    } catch { /* الصورة السحابية بديل */ }
+    try { if (!photoUrl && teacher.hasPhoto) photoUrl = await getTeacherPhoto(teacher.id); } catch { /* رسم بديل */ }
+    if (!photoUrl) missing++;
+    entries.push({ teacher, photoUrl });
+  }
+  await printTeacherCards(entries, { popup: target });
+  if (missing) notify(missing === 1 ? "لا توجد صورة لهذا المعلم؛ ظهر رسم بديل مكان الصورة." : `${missing} بطاقة بدون صورة؛ ظهر رسم بديل مكان الصورة.`);
+}
+
 async function renderTeachers(root, { query = "", page = 0, editTeacher = null, addOpen = false } = {}) {
   const offset = page * TEACHERS_PAGE_SIZE;
   const { rows: teachers, total } = await listTeachersDirectory({ query, offset, limit: TEACHERS_PAGE_SIZE });
@@ -427,7 +451,7 @@ async function renderTeachers(root, { query = "", page = 0, editTeacher = null, 
   const current = editTeacher || {};
   const formOpen = editTeacher || addOpen;
   root.innerHTML = `<div class="card forms-card">${formOpen ? `<h2>${editTeacher ? "تعديل بيانات المعلم" : "إضافة معلم"}</h2><form id="teacher-form" class="forms-grid"><input type="hidden" name="id" value="${esc(current.id || "")}"><input type="hidden" name="createdAt" value="${esc(current.createdAt || "")}">${field("اسم المعلم", "name", "text", true, current.name || "")}${field("الاسم باللغة الإنجليزية", "nameEn", "text", false, current.nameEn || "")}${field("الرقم الشخصي", "personalNo", "text", false, current.personalNo || "")}${field("الرقم الوظيفي", "employeeNo", "text", false, current.employeeNo || "")}${field("المسمى الوظيفي", "jobTitle", "text", false, current.jobTitle || "")}${field("القسم / المادة", "department", "text", false, current.department || "")}${field("رقم التواصل", "phone", "tel", false, current.phone || "")}${field("البريد الإلكتروني", "email", "email", false, current.email || "")}${area("ملاحظات", "notes", false, current.notes || "")}<p class="hint forms-wide">الصور الجديدة تُقرأ من مجلد مسار باسم الرقم الشخصي أو الوظيفي. الصور القديمة محفوظة ولا تتأثر بتعديل البيانات.</p><div class="forms-actions forms-wide"><button class="btn btn-primary">${editTeacher ? "حفظ التعديلات" : "حفظ المعلم"}</button><button class="btn btn-ghost" type="button" id="teacher-edit-cancel">إلغاء</button></div></form>` : `<button class="btn btn-primary" id="teacher-add-open">+ إضافة معلم</button>`}</div>
-    <div class="card"><div class="forms-toolbar"><div><h2>جدول بيانات المعلمين (${total})</h2><div class="hint">الصورة المحلية أولًا، والصورة القديمة بديل عند عدم وجودها.</div></div><div class="search"><input id="teacher-search" type="search" value="${esc(query)}" placeholder="بحث بالاسم أو الرقم أو القسم..."></div></div><div id="teachers-table"></div></div>`;
+    <div class="card"><div class="forms-toolbar"><div><h2>جدول بيانات المعلمين (${total})</h2><div class="hint">الصورة المحلية أولًا، والصورة القديمة بديل عند عدم وجودها.</div></div><div class="forms-actions"><div class="search"><input id="teacher-search" type="search" value="${esc(query)}" placeholder="بحث بالاسم أو الرقم أو القسم..."></div><button class="btn btn-ghost" id="teacher-cards-all" type="button" ${total ? "" : "disabled"} title="بطاقة لكل معلم في نتائج البحث الحالية">إصدار بطاقات (${total})</button></div></div><div id="teachers-table"></div></div>`;
   root.querySelector("#teacher-add-open")?.addEventListener("click", () => renderTeachers(root, { query, page, addOpen: true }));
   root.querySelector("#teacher-edit-cancel")?.addEventListener("click", () => renderTeachers(root, { query, page }));
   root.querySelector("#teacher-form")?.addEventListener("submit", async (event) => {
@@ -442,8 +466,26 @@ async function renderTeachers(root, { query = "", page = 0, editTeacher = null, 
     } catch (error) { notify(error.message); }
   });
   const tableRoot = root.querySelector("#teachers-table");
-  tableRoot.innerHTML = teachers.length ? `<div class="tablewrap"><table class="teachers-table"><thead><tr><th>الصورة</th><th>المعلم</th><th>الرقم الشخصي</th><th>القسم</th><th>الوظيفة</th><th>التواصل</th><th></th></tr></thead><tbody>${teachers.map((teacher) => `<tr><td><div class="teacher-avatar" data-teacher-photo="${esc(teacher.id)}">م</div></td><td><strong>${esc(teacher.name)}</strong><div class="hint" dir="ltr">${esc(teacher.nameEn)}</div></td><td class="num">${esc(teacher.personalNo || teacher.employeeNo) || "—"}</td><td>${esc(teacher.department) || "—"}</td><td>${esc(teacher.jobTitle) || "—"}</td><td>${teacher.phone ? `<a href="tel:${esc(teacher.phone)}">${esc(teacher.phone)}</a><br>` : ""}${teacher.email ? `<a href="mailto:${esc(teacher.email)}">${esc(teacher.email)}</a>` : "—"}</td><td><div class="forms-actions"><button class="link-btn" data-edit-teacher="${esc(teacher.id)}">تعديل</button><button class="link-btn forms-danger" data-remove-teacher="${esc(teacher.id)}">حذف</button></div></td></tr>`).join("")}</tbody></table></div><div class="forms-actions" style="justify-content:center;margin-top:12px;"><button class="btn btn-ghost" id="teachers-prev" ${page <= 0 ? "disabled" : ""}>السابق</button><span class="hint">صفحة ${page + 1} من ${pageCount}</span><button class="btn btn-ghost" id="teachers-next" ${page + 1 >= pageCount ? "disabled" : ""}>التالي</button></div>` : '<div class="empty">لا توجد بيانات مطابقة</div>';
-  tableRoot.querySelectorAll("[data-edit-teacher]").forEach((button) => button.addEventListener("click", async () => {
+  tableRoot.innerHTML = teachers.length ? `<div class="tablewrap"><table class="teachers-table"><thead><tr><th>الصورة</th><th>المعلم</th><th>الرقم الشخصي</th><th>القسم</th><th>الوظيفة</th><th>التواصل</th><th></th></tr></thead><tbody>${teachers.map((teacher) => `<tr><td><div class="teacher-avatar" data-teacher-photo="${esc(teacher.id)}">م</div></td><td><strong>${esc(teacher.name)}</strong><div class="hint" dir="ltr">${esc(teacher.nameEn)}</div></td><td class="num">${esc(teacher.personalNo || teacher.employeeNo) || "—"}</td><td>${esc(teacher.department) || "—"}</td><td>${esc(teacher.jobTitle) || "—"}</td><td>${teacher.phone ? `<a href="tel:${esc(teacher.phone)}">${esc(teacher.phone)}</a><br>` : ""}${teacher.email ? `<a href="mailto:${esc(teacher.email)}">${esc(teacher.email)}</a>` : "—"}</td><td><div class="forms-actions"><button class="link-btn" data-card-teacher="${esc(teacher.id)}">بطاقة</button><button class="link-btn" data-edit-teacher="${esc(teacher.id)}">تعديل</button><button class="link-btn forms-danger" data-remove-teacher="${esc(teacher.id)}">حذف</button></div></td></tr>`).join("")}</tbody></table></div><div class="forms-actions" style="justify-content:center;margin-top:12px;"><button class="btn btn-ghost" id="teachers-prev" ${page <= 0 ? "disabled" : ""}>السابق</button><span class="hint">صفحة ${page + 1} من ${pageCount}</span><button class="btn btn-ghost" id="teachers-next" ${page + 1 >= pageCount ? "disabled" : ""}>التالي</button></div>` : '<div class="empty">لا توجد بيانات مطابقة</div>';
+  tableRoot.querySelectorAll("[data-card-teacher]").forEach((button) => button.addEventListener("click", () => {
+    const teacher = teachers.find((item) => item.id === button.dataset.cardTeacher);
+    if (teacher) issueTeacherCards([teacher]);
+  }));
+  root.querySelector("#teacher-cards-all")?.addEventListener("click", async () => {
+    const popup = window.open("", "_blank");
+    if (!popup) { notify("اسمح بفتح نافذة الطباعة في المتصفح."); return; }
+    popup.document.body.textContent = "جارٍ تجهيز بطاقات المعلمين…";
+    try {
+      const all = [];
+      for (let offset = 0; ; offset += 50) {
+        const result = await listTeachersDirectory({ query, offset, limit: 50 });
+        all.push(...result.rows);
+        if (!result.rows.length || offset + result.rows.length >= result.total) break;
+      }
+      await issueTeacherCards(all, popup);
+    } catch (error) { if (!popup.closed) popup.close(); notify(error.message || "تعذّر إصدار البطاقات."); }
+  });
+.forEach((button) => button.addEventListener("click", async () => {
     const teacher = teachers.find((item) => item.id === button.dataset.editTeacher);
     await renderTeachers(root, { query, page, editTeacher: teacher });
     root.querySelector("#teacher-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
