@@ -7,6 +7,7 @@ import {
 } from "./attendance-service.js";
 import { levelOfSection } from "../schedule/section-locations-service.js?v=2026-10-08-section-locations-1";
 import { findTeacherPhotos } from "./teacher-photo-local.js?v=2026-09-06-polish-1";
+import { getMasarFolderHandle, getMasarFolderPermissionState } from "../dashboard/dashboard-local-folder.js?v=2026-11-16-photo-permission-1";
 import {
   FORM_TYPES, createDepartmentForm, listDepartmentForms, getDepartmentForm,
   updateDepartmentForm, removeDepartmentForm, addFinalCumulativeAverages, listTeachers, listTeachersDirectory, getTeacherPhoto, saveTeacher, removeTeacher,
@@ -423,6 +424,26 @@ const TEACHERS_PAGE_SIZE = 25;
 
 // إصدار بطاقة/بطاقات المعلمين: الصورة من مجلد مسار (باسم الرقم الشخصي) أولًا،
 // ثم الصورة القديمة المحفوظة في السحابة، وإلا يظهر رسم بديل مكان الصورة.
+// صور المعلمين محلية: تحتاج مجلد مسار متصلًا بصلاحية قراءة. الصلاحية تسقط
+// عادة بعد إغلاق المتصفح، والمتصفح لا يسمح بطلبها إلا بنقرة من المستخدم،
+// فنعرض زرًا واضحًا يطلبها.
+async function showTeacherPhotoStatus(root, connected, reload) {
+  const box = root.querySelector("#teacher-photo-status");
+  if (!box) return;
+  if (connected) { box.hidden = true; return; }
+  const state = await getMasarFolderPermissionState().catch(() => "unsupported");
+  box.hidden = false;
+  if (state === "unsupported") {
+    box.textContent = "الصور لا تظهر في هذا المتصفح. افتح مسار من Chrome أو Edge على الكمبيوتر.";
+    return;
+  }
+  box.innerHTML = `${state === "none" ? "مجلد مسار غير مربوط بعد." : "صلاحية مجلد الصور انتهت (تنتهي عند إغلاق المتصفح)."} <button type="button" class="link-btn" id="teacher-photo-connect">${state === "none" ? "ربط مجلد مسار" : "عرض الصور"}</button>`;
+  box.querySelector("#teacher-photo-connect").addEventListener("click", async () => {
+    try { if (await getMasarFolderHandle({ prompt: true })) await reload(); }
+    catch (error) { if (error?.name !== "AbortError") notify(error.message || "تعذّر ربط المجلد."); }
+  });
+}
+
 async function issueTeacherCards(teachers, popup = null) {
   const target = popup || window.open("", "_blank");
   if (!target) { notify("اسمح بفتح نافذة الطباعة في المتصفح."); return; }
@@ -451,7 +472,7 @@ async function renderTeachers(root, { query = "", page = 0, editTeacher = null, 
   const current = editTeacher || {};
   const formOpen = editTeacher || addOpen;
   root.innerHTML = `<div class="card forms-card">${formOpen ? `<h2>${editTeacher ? "تعديل بيانات المعلم" : "إضافة معلم"}</h2><form id="teacher-form" class="forms-grid"><input type="hidden" name="id" value="${esc(current.id || "")}"><input type="hidden" name="createdAt" value="${esc(current.createdAt || "")}">${field("اسم المعلم", "name", "text", true, current.name || "")}${field("الاسم باللغة الإنجليزية", "nameEn", "text", false, current.nameEn || "")}${field("الرقم الشخصي", "personalNo", "text", false, current.personalNo || "")}${field("الرقم الوظيفي", "employeeNo", "text", false, current.employeeNo || "")}${field("المسمى الوظيفي", "jobTitle", "text", false, current.jobTitle || "")}${field("القسم / المادة", "department", "text", false, current.department || "")}${field("رقم التواصل", "phone", "tel", false, current.phone || "")}${field("البريد الإلكتروني", "email", "email", false, current.email || "")}${area("ملاحظات", "notes", false, current.notes || "")}<p class="hint forms-wide">الصور الجديدة تُقرأ من مجلد مسار باسم الرقم الشخصي أو الوظيفي. الصور القديمة محفوظة ولا تتأثر بتعديل البيانات.</p><div class="forms-actions forms-wide"><button class="btn btn-primary">${editTeacher ? "حفظ التعديلات" : "حفظ المعلم"}</button><button class="btn btn-ghost" type="button" id="teacher-edit-cancel">إلغاء</button></div></form>` : `<button class="btn btn-primary" id="teacher-add-open">+ إضافة معلم</button>`}</div>
-    <div class="card"><div class="forms-toolbar"><div><h2>جدول بيانات المعلمين (${total})</h2><div class="hint">الصورة المحلية أولًا، والصورة القديمة بديل عند عدم وجودها.</div></div><div class="forms-actions"><div class="search"><input id="teacher-search" type="search" value="${esc(query)}" placeholder="بحث بالاسم أو الرقم أو القسم..."></div><button class="btn btn-ghost" id="teacher-cards-all" type="button" ${total ? "" : "disabled"} title="بطاقة لكل معلم في نتائج البحث الحالية">إصدار بطاقات (${total})</button></div></div><div id="teachers-table"></div></div>`;
+    <div class="card"><div class="forms-toolbar"><div><h2>جدول بيانات المعلمين (${total})</h2><div class="hint">الصور من مجلد «صور المعلمين» داخل مجلد مسار على جهازك (اسم الصورة = الرقم الشخصي).</div><div id="teacher-photo-status" class="hint" hidden></div></div><div class="forms-actions"><div class="search"><input id="teacher-search" type="search" value="${esc(query)}" placeholder="بحث بالاسم أو الرقم أو القسم..."></div><button class="btn btn-ghost" id="teacher-cards-all" type="button" ${total ? "" : "disabled"} title="بطاقة لكل معلم في نتائج البحث الحالية">إصدار بطاقات (${total})</button></div></div><div id="teachers-table"></div></div>`;
   root.querySelector("#teacher-add-open")?.addEventListener("click", () => renderTeachers(root, { query, page, addOpen: true }));
   root.querySelector("#teacher-edit-cancel")?.addEventListener("click", () => renderTeachers(root, { query, page }));
   root.querySelector("#teacher-form")?.addEventListener("submit", async (event) => {
@@ -499,6 +520,7 @@ async function renderTeachers(root, { query = "", page = 0, editTeacher = null, 
   const loadPhotos = async () => {
     const version = ++photoVersion;
     const result = await findTeacherPhotos(teachers, { prompt: false, refresh: false }).catch(() => ({ connected: false, matches: new Map() }));
+    if (version === photoVersion) await showTeacherPhotoStatus(root, result.connected, loadPhotos);
     await Promise.all(teachers.map(async (teacher) => {
       const target = [...tableRoot.querySelectorAll("[data-teacher-photo]")].find((node) => node.dataset.teacherPhoto === teacher.id);
       if (!target) return;
