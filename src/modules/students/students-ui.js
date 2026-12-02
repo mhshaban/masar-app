@@ -14,6 +14,7 @@ import { ratingForPct, RATING_LABELS } from "../grades/achievement-service.js?v=
 import { listCasesForStudent, listSessions as listCaseSessions } from "../cases/guidance-service.js?v=2026-09-14-cumulative-average-fix-1";
 import { listPlansForStudent, listActions as listPlanActions } from "../support/support-service.js?v=2026-09-14-cumulative-average-fix-1";
 import { getStudentSessions as getCareerSessionsForStudent } from "../career/career-service.js";
+import { getPlacementForStudent } from "../field-training/field-training-service.js?v=2026-12-02-field-training-1";
 import { listFormsForStudent } from "../forms/forms-service.js?v=2026-09-08-form-fields-1";
 import { buildStudentProfileReportHtml } from "../../services/report-builders.js?v=2026-10-16-followup-points-1";
 import { downloadAsWordDoc } from "../../services/word-export.js?v=2026-10-16-followup-points-1";
@@ -332,13 +333,15 @@ async function renderDetail(container, id, onBack, onGoto) {
   }
 
   const hasGuidanceFlags = s.supportNeeded || s.socialGuidance;
-  const [promotedSubjects, relatedCases, relatedPlans, careerSessions, relatedForms] = await Promise.all([
+  const [promotedSubjects, relatedCases, relatedPlans, careerSessions, relatedForms, fieldPlacement] = await Promise.all([
     getPendingSubjectsForStudent(String(s.academicId || s.id)),
     listCasesForStudent(s.id),
     listPlansForStudent(s.id),
     getCareerSessionsForStudent(s.id),
     listFormsForStudent(s.id),
+    String(s.level || "").trim() === "الثالث" ? getPlacementForStudent(s.id).catch(() => null) : Promise.resolve(null),
   ]);
+  const fieldChanges = (fieldPlacement?.history || []).filter((h) => h.type !== "assign");
   const pendingSubjects = promotedSubjects.filter((r) => !r.cleared);
 
   container.innerHTML = `
@@ -436,6 +439,11 @@ async function renderDetail(container, id, onBack, onGoto) {
           <div class="card-head"><h3 style="margin:0;font-size:14px;">التوجيه المهني (${careerSessions.length})</h3>${onGoto ? `<button class="link-btn" data-related="career">فتح</button>` : ""}</div>
           ${careerSessions.length ? `<p class="hint">آخر جلسة: ${esc(careerSessions[0]?.date) || "—"}${careerSessions[0]?.recommendation ? ` · التوصية: ${esc(careerSessions[0].recommendation)}` : ""}</p>` : '<p class="hint">لا توجد جلسات توجيه مهني.</p>'}
         </div>
+        ${String(s.level || "").trim() === "الثالث" ? `<div>
+          <div class="card-head"><h3 style="margin:0;font-size:14px;">التدريب الميداني</h3>${onGoto ? `<button class="link-btn" data-related="fieldTraining">فتح</button>` : ""}</div>
+          ${fieldPlacement?.organization ? `<p class="hint" style="margin-bottom:6px;">الشركة: <strong>${esc(fieldPlacement.organization)}</strong>${fieldPlacement.orgLocation ? ` · ${esc(fieldPlacement.orgLocation)}` : ""}</p>` : '<p class="hint" style="margin-bottom:6px;">لم يُوزَّع على شركة بعد.</p>'}
+          ${fieldChanges.length ? `<ul class="plain">${fieldChanges.slice(-3).reverse().map((h) => `<li class="row-item"><div class="body"><div class="title">${esc(h.from) || "—"} ← ${esc(h.to) || "بدون شركة"}</div><div class="meta">${esc(h.date)} · ${esc(h.reason) || "—"}</div></div></li>`).join("")}</ul>` : ""}
+        </div>` : ""}
         <div>
           <div class="card-head"><h3 style="margin:0;font-size:14px;">الاستمارات (${relatedForms.length})</h3></div>
           ${relatedForms.length ? `<ul class="plain">${relatedForms.slice(0, 3).map((f) => `<li class="row-item"${onGoto ? ` data-related-form="${esc(f.id)}" style="cursor:pointer;"` : ""}><div class="body"><div class="title">${esc(f.title) || "—"}</div><div class="meta">${esc(RELATED_FORM_STATUS_LABELS[f.status] || f.status) || "—"} · ${esc(f.createdDate) || "—"}</div></div></li>`).join("")}</ul>` : '<p class="hint">لا توجد استمارات.</p>'}
