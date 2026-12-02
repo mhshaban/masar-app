@@ -14,7 +14,7 @@ import { ratingForPct, RATING_LABELS } from "../grades/achievement-service.js?v=
 import { listCasesForStudent, listSessions as listCaseSessions } from "../cases/guidance-service.js?v=2026-09-14-cumulative-average-fix-1";
 import { listPlansForStudent, listActions as listPlanActions } from "../support/support-service.js?v=2026-09-14-cumulative-average-fix-1";
 import { getStudentSessions as getCareerSessionsForStudent } from "../career/career-service.js";
-import { getPlacementForStudent } from "../field-training/field-training-service.js?v=2026-12-02-field-training-2";
+import { getPlacementForStudent } from "../field-training/field-training-service.js?v=2026-12-02-field-training-3";
 import { listFormsForStudent } from "../forms/forms-service.js?v=2026-09-08-form-fields-1";
 import { buildStudentProfileReportHtml } from "../../services/report-builders.js?v=2026-10-16-followup-points-1";
 import { downloadAsWordDoc } from "../../services/word-export.js?v=2026-10-16-followup-points-1";

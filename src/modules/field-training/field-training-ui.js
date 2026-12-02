@@ -6,8 +6,13 @@ import {
   DOCS, EDITABLE_FIELDS, TRAINING_FIELDS, OPPORTUNITY_SOURCES, COMPANY_FIELDS, loadFieldTraining,
   saveCompany, removeCompany, resolveCompany, addCompaniesFromRegister, companiesFromRegister, parseDistributionSheets, importDistribution,
   changeOrganization, updatePlacementFields, setDocument, saveSettings, buildExportRows, docsDone, todayIso,
-} from "./field-training-service.js?v=2026-12-02-field-training-2";
-import { exportDistributionWorkbook } from "./field-training-xlsx.js?v=2026-12-02-field-training-2";
+} from "./field-training-service.js?v=2026-12-02-field-training-3";
+import { exportDistributionWorkbook } from "./field-training-xlsx.js?v=2026-12-02-field-training-3";
+import {
+  buildCounselorAlerts, counselorAlertText, whatsappUrl, mailtoUrl, syncPlanAndFollowUp, certificateEligible, buildTrainingCertificate,
+} from "./field-training-links.js?v=2026-12-02-field-training-3";
+import { normalizeCertificateRecord, saveCertificate, getCertificate } from "../forms/certificate-service.js?v=2026-11-23-certificates-layout-1";
+import { CERTIFICATE_TEMPLATES } from "../forms/certificates-ui.js?v=2026-12-02-ft-certs-1";
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const dash = (v) => (v == null || v === "" ? "—" : esc(v));
@@ -208,6 +213,51 @@ function openCompanyDialog(company, specializations, onSave) {
   form.name.focus();
 }
 
+function alertsHtml(groups, settings) {
+  if (!groups.length) return '<div class="card"><div class="empty">مستندات جميع الطلبة مكتملة — لا يوجد ما يُنبَّه عليه.</div></div>';
+  const sent = settings.alertsSent || {};
+  const total = groups.reduce((n, g) => n + g.count, 0);
+  return `<div class="card" style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;">
+      <p class="hint" style="margin:0;flex:1;min-width:260px;">${total} طالب ناقصة مستنداتهم عند ${groups.length} مرشد شعبة. أرسل لكل مرشد قائمة شعبته بالواتساب أو الإيميل، أو اطبع القوائم.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-ghost" type="button" id="ft-alerts-print">طباعة كل القوائم</button><button class="btn btn-ghost" type="button" id="ft-alerts-back">رجوع لجدول المستندات</button></div>
+    </div>
+    ${groups.map((g, i) => `<div class="card" style="margin-bottom:12px;">
+      <div class="card-head" style="flex-wrap:wrap;gap:8px;"><div><h2 style="margin:0;">${esc(g.name)}</h2>
+        <div class="hint" style="margin:0;">${g.sections.map((s) => `شعبة ${esc(s.section)}`).join("، ")} · ${g.count} طالب${sent[g.name] ? ` · آخر تنبيه ${esc(sent[g.name])}` : ""}</div></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${g.phone ? `<button class="btn btn-ghost" type="button" data-alert-wa="${i}">واتساب</button>` : ""}
+          ${g.email ? `<button class="btn btn-ghost" type="button" data-alert-mail="${i}">إيميل</button>` : ""}
+          <button class="btn btn-ghost" type="button" data-alert-copy="${i}">نسخ النص</button>
+          <button class="btn btn-ghost" type="button" data-alert-print="${i}">طباعة</button>
+        </div></div>
+      <div class="tablewrap"><table><thead><tr><th>الشعبة</th><th>الطالب</th><th>المستندات الناقصة</th></tr></thead>
+      <tbody>${g.sections.flatMap((sec) => sec.students.map((st) => `<tr><td>${esc(sec.section)}</td><td><strong>${esc(st.name)}</strong><div class="hint" style="margin:0;">${esc(st.academicId)}</div></td><td>${st.missing.map((m) => `<span class="pill pill-warning" style="margin:2px;">${esc(m)}</span>`).join("")}</td></tr>`)).join("")}</tbody></table></div>
+    </div>`).join("")}`;
+}
+
+function alertsPrintDocument(groups, settings) {
+  const pages = groups.map((g) => `<section class="page"><h1>متابعة مستندات التدريب الميداني «تكوين»</h1>
+    <p class="meta">${esc(settings.batchName || "")} · مرشد الشعبة: <strong>${esc(g.name)}</strong> · ${g.sections.map((s) => `شعبة ${esc(s.section)}`).join("، ")}</p>
+    <table><thead><tr><th>م</th><th>الشعبة</th><th>الطالب</th><th>الرقم الأكاديمي</th><th>المستندات الناقصة</th><th>تم الاستلام</th></tr></thead>
+    <tbody>${g.sections.flatMap((sec) => sec.students.map((st) => ({ ...st, section: sec.section }))).map((st, i) => `<tr><td>${i + 1}</td><td>${esc(st.section)}</td><td>${esc(st.name)}</td><td>${esc(st.academicId)}</td><td>${esc(st.missing.join("، "))}</td><td></td></tr>`).join("")}</tbody></table>
+    <p class="foot">قسم الإرشاد الأكاديمي</p></section>`).join("");
+  return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>مستندات التدريب الميداني الناقصة</title><style>
+    @page { size: A4; margin: 14mm; } body { font-family: "Sakkal Majalla", "Cairo", Tahoma, sans-serif; color: #111; }
+    .page { page-break-after: always; } .page:last-child { page-break-after: auto; }
+    h1 { font-size: 20px; color: #1b2a4a; margin: 0 0 6px; } .meta { margin: 0 0 12px; font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; } th, td { border: 1px solid #999; padding: 5px 7px; text-align: right; vertical-align: top; }
+    th { background: #1b2a4a; color: #fff; } td:last-child { width: 70px; } .foot { margin-top: 18px; text-align: left; font-weight: bold; }
+  </style></head><body>${pages}<script>window.onload=function(){window.print();}<\/script></body></html>`;
+}
+
+function planLinkHtml(link) {
+  if (!link) return '<p class="hint" style="margin:0;">جارٍ التحقق من الربط بالخطة التنفيذية…</p>';
+  if (!link.action) return '<p class="hint" style="margin:0;">لم يُعثر على إجراء «التدريب الميداني» في الخطة التنفيذية، فلا يتم التحديث الآلي.</p>';
+  return `<p class="hint" style="margin:0;">مرتبط بإجراء الخطة: <strong>${esc(link.action.projectTitle)}</strong> — ${esc(link.action.action)}<br>
+    وببند تقرير المتابعة ${esc(link.followUp?.no || link.followUpId || "")}. يُحدَّث فيهما سطر واحد بأرقام التوزيع والمستندات تلقائيًا بعد كل تعديل هنا، ويبقى باقي النص كما هو.</p>
+    ${link.line ? `<p style="margin:8px 0 0;font-size:13px;">${esc(link.line)}</p>` : ""}${link.error ? `<p class="hint" style="margin:6px 0 0;color:var(--danger,#b42318);">تعذر التحديث: ${esc(link.error)}</p>` : ""}`;
+}
+
 function settingsHtml(settings) {
   const field = (name, label) => `<label class="hint" style="flex:1;min-width:180px;">${label}<input name="${name}" value="${esc(settings[name] ?? "")}" style="${inputStyle}"></label>`;
   return `<form class="card ft-settings" style="display:flex;flex-direction:column;gap:10px;">
@@ -216,7 +266,11 @@ function settingsHtml(settings) {
     <div style="display:flex;gap:10px;flex-wrap:wrap;">${field("batchName", "اسم الدفعة")}${field("group", "رقم الدفعة (Group)")}${field("from", "من (From)")}${field("to", "إلى (To)")}</div>
     ${field("institution", "اسم المدرسة (Educational Institution)")}
     <div><button class="btn btn-primary" type="submit">حفظ</button></div>
-  </form>`;
+  </form>
+  <div class="card" style="margin-top:16px;display:flex;flex-direction:column;gap:10px;">
+    <div class="card-head" style="flex-wrap:wrap;gap:8px;"><h2 style="margin:0;">الربط بالخطة التنفيذية وتقرير المتابعة</h2><button class="btn btn-ghost" type="button" id="ft-sync-now">تحديث الآن</button></div>
+    <div id="ft-plan-link"></div>
+  </div>`;
 }
 
 function historyListHtml(history) {
@@ -322,15 +376,36 @@ export async function mountFieldTrainingView(container, options = {}) {
   let active = "register";
   const filters = { query: "", specialization: "", section: "", organization: "", status: "" };
   container.innerHTML = `<div class="topbar"><div><h1>التدريب الميداني «تكوين»</h1><div class="sub" id="ft-sub">طلبة المستوى الثالث: توزيعهم على الشركات ومستنداتهم.</div></div>
-    <div class="forms-actions"><label class="btn btn-ghost" style="cursor:pointer;">استيراد ملف التوزيعة<input type="file" id="ft-import" accept=".xlsx,.xls" hidden></label><button class="btn btn-primary" id="ft-export" type="button">تصدير ملف التوزيعة Excel</button></div></div>
+    <div class="forms-actions"><label class="btn btn-ghost" style="cursor:pointer;">استيراد ملف التوزيعة<input type="file" id="ft-import" accept=".xlsx,.xls" hidden></label><button class="btn btn-ghost" id="ft-certs" type="button">شهادات التدريب</button><button class="btn btn-primary" id="ft-export" type="button">تصدير ملف التوزيعة Excel</button></div></div>
     <div id="ft-summary"></div>
     <div class="tabs" role="tablist">${TABS.map((t) => `<button class="tab${t.key === active ? " active" : ""}" data-tab="${t.key}">${t.label}</button>`).join("")}</div>
     <div id="ft-content">${loadingHtml()}</div>`;
   const content = container.querySelector("#ft-content");
   let data = null;
+  let showAlerts = false;
+  let planLink = null;
+  let syncTimer = null;
 
   async function load() {
     data = await loadFieldTraining(listStudents);
+    scheduleSync();
+  }
+
+  // تحديث الخطة والمتابعة بعد كل تحميل (يكتب فقط إذا تغيّرت الأرقام).
+  function scheduleSync(delay = 1200) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(runSync, delay);
+  }
+  async function runSync() {
+    if (!data) return;
+    try {
+      planLink = await syncPlanAndFollowUp(data);
+    } catch (error) {
+      console.warn("تعذر تحديث الخطة والمتابعة", error);
+      planLink = { ...(planLink || {}), error: error.message || "خطأ غير معروف" };
+    }
+    const box = container.querySelector("#ft-plan-link");
+    if (box) box.innerHTML = planLinkHtml(planLink);
   }
 
   function render() {
@@ -346,7 +421,15 @@ export async function mountFieldTrainingView(container, options = {}) {
           data.settings = await saveSettings(fd);
           notify("تم حفظ بيانات الدفعة.");
           render();
+          scheduleSync(0);
         } catch (error) { notify(error.message || "تعذر الحفظ."); }
+      });
+      content.querySelector("#ft-plan-link").innerHTML = planLinkHtml(planLink);
+      content.querySelector("#ft-sync-now").addEventListener("click", async (e) => {
+        e.currentTarget.disabled = true;
+        await runSync();
+        notify(planLink?.error ? "تعذر التحديث." : planLink?.changed ? "تم تحديث الخطة التنفيذية وتقرير المتابعة." : "الخطة والمتابعة محدّثتان مسبقًا.");
+        e.currentTarget.disabled = false;
       });
       return;
     }
@@ -378,6 +461,12 @@ export async function mountFieldTrainingView(container, options = {}) {
       }));
       return;
     }
+    if (active === "docs" && showAlerts) {
+      const groups = buildCounselorAlerts(data.register, data.students);
+      content.innerHTML = alertsHtml(groups, data.settings);
+      bindAlerts(groups);
+      return;
+    }
     if (active === "changes") {
       content.innerHTML = changesHtml(data.register);
       bindEdit();
@@ -388,7 +477,11 @@ export async function mountFieldTrainingView(container, options = {}) {
       : [["", "الكل"], ["assigned", "موزعون على شركة"], ["unassigned", "بدون شركة"], ["tentative", "شركة غير مؤكدة"], ["unlinked", "شركة غير مسجلة في السجل"], ["changed", "تغيّرت شركتهم"]];
     if (!statusOptions.some(([v]) => v === filters.status)) filters.status = "";
     const rows = filterRows(data.register, filters);
-    content.innerHTML = filtersHtml(data, filters, statusOptions) + (active === "docs" ? docsHtml(rows) : registerHtml(rows));
+    const alertsBar = active === "docs"
+      ? `<div class="card" style="margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;"><p class="hint" style="margin:0;flex:1;min-width:240px;">${data.summary.total - data.summary.docsComplete} طالب مستنداتهم ناقصة.</p><button class="btn btn-primary" type="button" id="ft-alerts">تنبيه مرشدي الشعب بالناقص</button></div>`
+      : "";
+    content.innerHTML = alertsBar + filtersHtml(data, filters, statusOptions) + (active === "docs" ? docsHtml(rows) : registerHtml(rows));
+    content.querySelector("#ft-alerts")?.addEventListener("click", () => { showAlerts = true; render(); });
     const form = content.querySelector(".ft-filters");
     form.addEventListener("submit", (e) => e.preventDefault());
     form.addEventListener("input", (e) => {
@@ -418,6 +511,39 @@ export async function mountFieldTrainingView(container, options = {}) {
     }));
   }
 
+  function bindAlerts(groups) {
+    const subject = `مستندات التدريب الميداني «تكوين» الناقصة${data.settings.batchName ? ` - ${data.settings.batchName}` : ""}`;
+    const markSent = async (g) => {
+      const alertsSent = { ...(data.settings.alertsSent || {}), [g.name]: todayIso() };
+      try { data.settings = await saveSettings({ alertsSent }); } catch { /* التاريخ للعرض فقط */ }
+    };
+    const openPrint = (list) => {
+      const w = window.open("", "_blank");
+      if (!w) { notify("اسمح بفتح النوافذ المنبثقة للطباعة."); return; }
+      w.document.open();
+      w.document.write(alertsPrintDocument(list, data.settings));
+      w.document.close();
+    };
+    content.querySelector("#ft-alerts-back").addEventListener("click", () => { showAlerts = false; render(); });
+    content.querySelector("#ft-alerts-print").addEventListener("click", () => openPrint(groups));
+    content.querySelectorAll("[data-alert-wa]").forEach((b) => b.addEventListener("click", async () => {
+      const g = groups[b.dataset.alertWa];
+      window.open(whatsappUrl(g.phone, counselorAlertText(g, data.settings)), "_blank", "noopener");
+      await markSent(g); render();
+    }));
+    content.querySelectorAll("[data-alert-mail]").forEach((b) => b.addEventListener("click", async () => {
+      const g = groups[b.dataset.alertMail];
+      window.location.href = mailtoUrl(g.email, subject, counselorAlertText(g, data.settings));
+      await markSent(g); render();
+    }));
+    content.querySelectorAll("[data-alert-copy]").forEach((b) => b.addEventListener("click", async () => {
+      const g = groups[b.dataset.alertCopy];
+      try { await navigator.clipboard.writeText(counselorAlertText(g, data.settings)); notify("تم نسخ نص التنبيه."); await markSent(g); render(); }
+      catch { notify("تعذر النسخ من المتصفح."); }
+    }));
+    content.querySelectorAll("[data-alert-print]").forEach((b) => b.addEventListener("click", () => openPrint([groups[b.dataset.alertPrint]])));
+  }
+
   function bindEdit() {
     content.querySelectorAll("[data-edit]").forEach((btn) => btn.addEventListener("click", () => {
       const row = data.register.find((r) => String(r.studentId) === btn.dataset.edit);
@@ -437,7 +563,30 @@ export async function mountFieldTrainingView(container, options = {}) {
     }
   }
 
-  container.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { active = b.dataset.tab; if (data) render(); }));
+  container.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => { active = b.dataset.tab; showAlerts = false; if (data) render(); }));
+
+  container.querySelector("#ft-certs").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    if (!data) return;
+    const eligible = certificateEligible(data.register);
+    if (!eligible.length) { notify("لا يوجد طلبة موزعون على شركة مؤكدة بعد."); return; }
+    if (!(await confirmDialog(`إنشاء سجل «شهادات التدريب الميداني» لـ ${eligible.length} طالب موزعين على شركة مؤكدة؟ يُفتح بعدها في «الشهادات» لمراجعة النص والطباعة.`))) return;
+    btn.disabled = true;
+    try {
+      const record = normalizeCertificateRecord(buildTrainingCertificate(eligible, data.settings), CERTIFICATE_TEMPLATES);
+      // سجل سابق للدفعة: نحدّث قائمة الطلبة فقط ونُبقي النص كما عدّله المستخدم.
+      const existing = data.settings.certificateId ? await getCertificate(data.settings.certificateId).catch(() => null) : null;
+      if (existing) Object.assign(record, { title: existing.title || record.title, date: existing.date || record.date, settings: existing.settings || record.settings });
+      const saved = await saveCertificate(existing?.id || null, record);
+      data.settings = await saveSettings({ certificateId: saved.id });
+      notify(`تم تجهيز ${record.recipients.length} شهادة.`);
+      if (options.onGoto) options.onGoto("certificates", { certificateId: saved.id });
+    } catch (error) {
+      notify(error.message || "تعذر إنشاء الشهادات.");
+    } finally {
+      btn.disabled = false;
+    }
+  });
 
   container.querySelector("#ft-import").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];

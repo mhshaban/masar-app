@@ -345,7 +345,8 @@ function clearSaved(key) {
 }
 
 // تبويب الشهادات: السجل أولًا (مثل كشوف الحضور) ومنه «+ شهادات جديدة» أو تعديل سجل.
-export async function renderCertificates(root) {
+// openId: فتح سجل شهادات محدد مباشرة (مثل شهادات التدريب الميداني بعد إنشائها).
+export async function renderCertificates(root, { openId = null } = {}) {
   const showLog = () => renderCertificatesLog(root, () => showEditor(null), (id) => showEditor(id));
   const showEditor = async (id) => {
     root.innerHTML = '<div class="empty" role="status">جارٍ تحميل البيانات…</div>';
@@ -353,7 +354,8 @@ export async function renderCertificates(root) {
     if (id && !record) { notify("سجل الشهادات غير موجود"); return showLog(); }
     await renderCertificateEditor(root, { record, onDone: showLog });
   };
-  await showLog();
+  if (openId) await showEditor(openId);
+  else await showLog();
 }
 
 const recipientsSummary = (list = []) => {
