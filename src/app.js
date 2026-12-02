@@ -14,9 +14,9 @@ import {
 const VIEW_LOADERS = {
   dashboard: async () => (await import("./modules/dashboard/dashboard-ui.js?v=2026-12-01-review-fixes")).mountDashboardView,
   plan: async () => (await import("./modules/plan-hub/plan-hub-ui.js?v=2026-12-01-review-fixes")).mountPlanHubView,
-  students: async () => (await import("./modules/students/students-ui.js?v=2026-12-01-review-fixes")).mountStudentsView,
+  students: async () => (await import("./modules/students/students-ui.js?v=2026-12-02-multi-file-1")).mountStudentsView,
   locations: async () => (await import("./modules/schedule/section-locations-ui.js?v=2026-10-14-section-visits-1")).mountSectionLocationsView,
-  grades: async () => (await import("./modules/grades/grades-ui.js?v=2026-12-01-review-fixes")).mountGradesView,
+  grades: async () => (await import("./modules/grades/grades-ui.js?v=2026-12-02-multi-file-1")).mountGradesView,
   cases: async () => (await import("./modules/cases/guidance-ui.js?v=2026-12-01-review-fixes")).mountCasesView,
   support: async () => (await import("./modules/support/support-ui.js?v=2026-12-01-review-fixes")).mountSupportView,
   stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-12-01-review-fixes")).mountComprehensiveStatsView,

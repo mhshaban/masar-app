@@ -63,6 +63,51 @@ function scoreEntry({ code, name: rawName, score, maxScore, percentage }) {
   return { code, name, score: rawScore, maxScore: max, pct: round2(pct), status: null };
 }
 
+// كشف درجات المعلم (سجل التقويم المستمر): ملف لكل شعبة × مقرر، فيه عمودا
+// «اختبار 1» و«اختبار 2» تحت «الاختبارات»، وصف للدرجة العظمى قبل الطلاب.
+// المقرر غير مكتوب بالملف، فيُمرَّر اسمه (subjectName) من شاشة الاستيراد.
+const compact = (cell) => clean(cell).replace(/\s+/g, "");
+function findGradebookColumns(rows) {
+  for (let i = 0; i < Math.min(rows.length, 15); i++) {
+    const row = rows[i] || [];
+    const tests = {};
+    row.forEach((cell, idx) => {
+      const m = /^اختبار([12])$/.exec(normalizeKey(compact(cell)));
+      if (m && tests[m[1]] === undefined) tests[m[1]] = idx;
+    });
+    if (tests[1] !== undefined || tests[2] !== undefined) return { rowIndex: i, tests };
+  }
+  return null;
+}
+export const isGradebookSheet = (rows) => !!findGradebookColumns(rows || []);
+
+export function parseGradebookRows(rows, { checkpoint = 1, subjectName = "", subjectCode = "" } = {}) {
+  const found = findGradebookColumns(rows);
+  if (!found) throw new Error("لم أجد عمودي «اختبار 1/اختبار 2» في كشف المعلم.");
+  const scoreIdx = found.tests[Number(checkpoint)];
+  if (scoreIdx === undefined) throw new Error(`لم أجد عمود «اختبار ${checkpoint}» في الملف.`);
+  if (!subjectName && !subjectCode) throw new Error("اختر اسم المقرر لكشوف المعلمين (الملف لا يذكره).");
+  const headerIndex = rows.slice(0, found.rowIndex + 1).findIndex((row) => detectColumns(row || []).studentId !== undefined);
+  if (headerIndex < 0) throw new Error("لم أجد عمود «الرقم الأكاديمي» في كشف المعلم.");
+  const cols = detectColumns(rows[headerIndex]);
+  const students = new Map();
+  let maxScore = null;
+  for (const row of rows.slice(found.rowIndex + 1)) {
+    if (!row) continue;
+    const id = normalizeKey(clean(row[cols.studentId]));
+    if (!id || !/^\d{5,}$/.test(id)) {
+      // صف الدرجات العظمى (أرقام بلا رقم أكاديمي) قبل أول طالب.
+      if (maxScore == null && !students.size && num(row[scoreIdx]) > 0) maxScore = num(row[scoreIdx]);
+      continue;
+    }
+    const studentName = cols.studentName !== undefined ? clean(row[cols.studentName]) : "";
+    const entry = scoreEntry({ code: subjectCode, name: subjectName, score: row[scoreIdx], maxScore: maxScore ?? 25, percentage: null });
+    if (!entry) continue; // خانة فاضية = لم تُرصد بعد
+    students.set(id, { studentName, subjects: [entry] });
+  }
+  return students;
+}
+
 // rows: مصفوفة صفوف (header: 1) من شيت واحد. يرجع Map: الرقم الأكاديمي →
 // { studentName, subjects[] }.
 export function parseCheckpointRows(rows) {
@@ -155,6 +200,65 @@ export async function commitCheckpointRecords(records, { checkpoint, term = DEFA
   await bulkPut(COLLECTION, records);
   if (stale.length) await removeMany(COLLECTION, stale);
   return { saved: records.length, removed: stale.length };
+}
+
+// يجمع نتائج عدة ملفات بخريطة واحدة (نفس الطالب بأكثر من ملف = مقررات أكثر).
+export function combineParsed(maps) {
+  const out = new Map();
+  for (const map of maps) {
+    for (const [id, entry] of map) {
+      if (!out.has(id)) out.set(id, { studentName: entry.studentName, subjects: [] });
+      const target = out.get(id);
+      if (!target.studentName && entry.studentName) target.studentName = entry.studentName;
+      for (const s of entry.subjects) {
+        const i = target.subjects.findIndex((x) => subjectKey(x) === subjectKey(s) || (x.name && x.name === s.name));
+        if (i >= 0) target.subjects[i] = s; else target.subjects.push(s);
+      }
+    }
+  }
+  return out;
+}
+
+// دمج (لا استبدال): المقررات الجديدة تُضاف أو تحدّث نظيرها في سجل الطالب
+// الموجود، وباقي المقررات وحقول الإرسال تبقى. المقرر بلا رمز يأخذ رمزه من
+// نفس المقرر بأي سجل آخر للطالب (الوقفة الأخرى).
+export function mergeCheckpointRecords(incoming, existingRecords) {
+  const byId = new Map(existingRecords.map((r) => [r.id, r]));
+  const byStudent = new Map();
+  for (const r of existingRecords) {
+    if (!byStudent.has(r.studentId)) byStudent.set(r.studentId, []);
+    byStudent.get(r.studentId).push(r);
+  }
+  let added = 0, updated = 0;
+  const merged = incoming.map((rec) => {
+    const codeFor = (s) => {
+      if (s.code) return s.code;
+      for (const other of byStudent.get(rec.studentId) || []) {
+        const hit = (other.subjects || []).find((x) => x.code && x.name === s.name);
+        if (hit) return hit.code;
+      }
+      return "";
+    };
+    const fresh = rec.subjects.map((s) => ({ ...s, code: codeFor(s) }));
+    const old = byId.get(rec.id);
+    if (!old) { added += fresh.length; return { ...rec, subjects: fresh, averagePct: averageOf(fresh) }; }
+    const subjects = [...(old.subjects || [])];
+    for (const s of fresh) {
+      const i = subjects.findIndex((x) => subjectKey(x) === subjectKey(s) || (x.name && x.name === s.name));
+      if (i >= 0) { subjects[i] = { ...s, prev: { score: subjects[i].score ?? null, status: subjects[i].status ?? null } }; updated++; }
+      else { subjects.push(s); added++; }
+    }
+    return { ...old, subjects, averagePct: averageOf(subjects), importedAt: rec.importedAt, sourceFile: [old.sourceFile, rec.sourceFile].filter(Boolean).join(" + ").slice(0, 300) };
+  });
+  return { records: merged, added, updated };
+}
+
+// حفظ بالدمج: لا يحذف أي سجل قائم.
+export async function mergeAndCommitCheckpointRecords(records, { checkpoint, term = DEFAULT_TERM }) {
+  const existing = (await listAll(COLLECTION)).filter((r) => r.term === term);
+  const result = mergeCheckpointRecords(records, existing);
+  await bulkPut(COLLECTION, result.records);
+  return { saved: result.records.length, added: result.added, updated: result.updated, checkpoint };
 }
 
 export async function listCheckpoints() {

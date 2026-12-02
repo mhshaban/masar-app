@@ -8,7 +8,7 @@ import { listStudents } from "../students/students-service.js?v=2026-08-31-recor
 import { formatPct } from "../shared/format-pct.js?v=2026-10-01-avg-decimals-1";
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
 import { logAuditEvent } from "../audit/audit-service.js?v=2026-09-04-audit-1";
-import { CHECKPOINT_LABELS, TREND_LABELS, DEFAULT_TERM, parseCheckpointRows, buildCheckpointRecords, commitCheckpointRecords, compareCheckpoints, getStudentCheckpoints, termsOf, COLLECTION } from "./checkpoint-service.js?v=2026-11-21-course-codes-1";
+import { CHECKPOINT_LABELS, TREND_LABELS, DEFAULT_TERM, parseCheckpointRows, parseGradebookRows, isGradebookSheet, combineParsed, buildCheckpointRecords, commitCheckpointRecords, mergeAndCommitCheckpointRecords, compareCheckpoints, getStudentCheckpoints, termsOf, COLLECTION } from "./checkpoint-service.js?v=2026-12-02-multi-file-1";
 import { mountPlanCard } from "./checkpoint-plan-ui.js?v=2026-11-21-course-codes-1";
 import { mountZeroReview } from "./checkpoint-zeros-ui.js?v=2026-11-21-course-codes-1";
 import { buildStudentReport, fillCodesFromSchedule, sendStudentReport, downloadStudentReport, allCheckpointRecords } from "./checkpoint-send.js?v=2026-11-30-one-page-1";
@@ -90,27 +90,33 @@ export async function renderStudentCheckpointsCard(root, student) {
 }
 
 // ── تبويب شاشة الدرجات ─────────────────────────────────────────────────────
-function importCard() {
+function importCard(subjectNames = []) {
   return `<div class="card" style="margin-bottom:16px;">
     <h2>استيراد درجات وقفة تقويمية</h2>
-    <p class="hint">ملف Excel بالدرجات (صف لكل طالب × مقرر، أو صف لكل طالب بأعمدة المقررات). يُطابَق الطلاب بالرقم الأكاديمي، والطلاب غير المسجلين بسجل الطلبة يُستبعدون. استيراد نفس الوقفة مرة ثانية يستبدل درجاتها.</p>
-    <div class="forms-actions" style="margin-bottom:10px;">
+    <p class="hint">اختر ملفًا واحدًا أو عدة ملفات مرة وحدة (مثلًا كل كشوف شعب مقرر واحد). يُقبل ملف مجمّع (صف لكل طالب × مقرر، أو أعمدة المقررات) أو كشف المعلم (عمودا «اختبار 1/اختبار 2») — ولكشف المعلم اختر اسم المقرر. يُطابَق الطلاب بالرقم الأكاديمي، وغير المسجلين يُستبعدون. الخانة الفاضية = لم تُرصد، والصفر = غياب.</p>
+    <div class="forms-actions" style="margin-bottom:10px;flex-wrap:wrap;">
       <select style="${FIELD}" id="cp-import-checkpoint"><option value="1">${CHECKPOINT_LABELS[1]}</option><option value="2">${CHECKPOINT_LABELS[2]}</option></select>
       <input id="cp-import-term" value="${esc(DEFAULT_TERM)}" aria-label="الفصل الدراسي" style="${FIELD}">
-      <input type="file" id="cp-import-file" accept=".xlsx,.xls" aria-label="ملف الدرجات">
+      <input id="cp-import-subject" list="cp-import-subjects" placeholder="المقرر (لكشوف المعلمين)" aria-label="اسم المقرر" style="${FIELD}">
+      <datalist id="cp-import-subjects">${subjectNames.map((n) => `<option value="${esc(n)}"></option>`).join("")}</datalist>
+      <select style="${FIELD}" id="cp-import-mode" aria-label="طريقة الحفظ"><option value="merge">دمج مع الدرجات الموجودة</option><option value="replace">استبدال الوقفة كاملة</option></select>
+      <input type="file" id="cp-import-file" accept=".xlsx,.xls" multiple aria-label="ملفات الدرجات">
     </div>
     <div id="cp-import-preview"></div>
   </div>`;
 }
 
-async function parseFile(file) {
-  await ensureXlsx();
+// يقرأ ملفًا واحدًا: كشف معلم (اختبار 1/2) أو ملف مجمّع.
+async function parseFile(file, { checkpoint, subjectName }) {
   const { sheetNames, sheets } = await readWorkbook(file);
   const errors = [];
   for (const name of sheetNames) {
+    const rows = sheets[name] || [];
     try {
-      const parsed = parseCheckpointRows(sheets[name] || []);
-      if (parsed.size) return { sheetName: name, parsed };
+      const gradebook = isGradebookSheet(rows);
+      const parsed = gradebook ? parseGradebookRows(rows, { checkpoint, subjectName }) : parseCheckpointRows(rows);
+      if (parsed.size) return { sheetName: name, parsed, gradebook };
+      if (gradebook) return { sheetName: name, parsed, gradebook };
     } catch (error) { errors.push(`${name}: ${error.message}`); }
   }
   throw new Error(errors.join(" · ") || "الملف فارغ.");
@@ -120,23 +126,48 @@ function wireImport(root, refresh) {
   const input = root.querySelector("#cp-import-file");
   const preview = root.querySelector("#cp-import-preview");
   input.addEventListener("change", async () => {
-    const file = input.files[0];
-    if (!file) return;
+    const files = [...(input.files || [])];
+    if (!files.length) return;
     const checkpoint = Number(root.querySelector("#cp-import-checkpoint").value);
     const term = root.querySelector("#cp-import-term").value.trim() || DEFAULT_TERM;
-    preview.innerHTML = '<p class="hint">جارٍ قراءة الملف…</p>';
+    const subjectName = root.querySelector("#cp-import-subject").value.trim();
+    const mode = root.querySelector("#cp-import-mode").value;
+    preview.innerHTML = `<p class="hint">جارٍ قراءة ${files.length} ملف…</p>`;
     try {
-      const [{ sheetName, parsed }, students] = await Promise.all([parseFile(file), listStudents()]);
-      const { records, unmatched } = buildCheckpointRecords(parsed, students, { checkpoint, term, sourceFile: file.name });
+      await ensureXlsx();
+      const students = await listStudents();
+      const ok = [], failed = [];
+      for (const file of files) {
+        try { ok.push({ file, ...(await parseFile(file, { checkpoint, subjectName })) }); }
+        catch (error) { failed.push({ file, error: error.message }); }
+      }
+      const parsed = combineParsed(ok.map((x) => x.parsed));
+      const sourceFile = files.length === 1 ? files[0].name : `${files.length} ملف (${files[0].name}…)`;
+      const { records, unmatched } = buildCheckpointRecords(parsed, students, { checkpoint, term, sourceFile });
       const subjects = new Set(records.flatMap((r) => r.subjects.map((s) => s.name || s.code)));
-      preview.innerHTML = `<p class="hint">الشيت: ${esc(sheetName)} · ${records.length} طالبًا مطابقًا · ${subjects.size} مقررًا${unmatched.length ? ` · استُبعد ${unmatched.length} غير مسجلين بسجل الطلبة` : ""}.</p>
+      const grades = records.reduce((n, r) => n + r.subjects.length, 0);
+      const failedHtml = failed.length ? `<details open><summary class="hint" style="color:var(--critical);">${failed.length} ملف ما انقرى</summary><ul class="hint">${failed.map((f) => `<li>${esc(f.file.name)}: ${esc(f.error)}</li>`).join("")}</ul></details>` : "";
+      const modeText = mode === "merge" ? "دمج (تُضاف المقررات أو تُحدَّث، والباقي يبقى)" : "استبدال الوقفة كاملة";
+      preview.innerHTML = `<p class="hint">${ok.length} ملف مقروء · ${records.length} طالبًا مطابقًا · ${grades} درجة · ${subjects.size} مقررًا${unmatched.length ? ` · استُبعد ${unmatched.length} غير مسجلين بسجل الطلبة` : ""} · ${modeText}.</p>
+        ${failedHtml}
         <div class="forms-actions"><button class="btn btn-primary" id="cp-import-commit" ${records.length ? "" : "disabled"}>حفظ درجات ${CHECKPOINT_LABELS[checkpoint]} (${esc(term)})</button></div>`;
       root.querySelector("#cp-import-commit")?.addEventListener("click", async (e) => {
-        if (!await confirmDialog(`سيتم حفظ درجات ${CHECKPOINT_LABELS[checkpoint]} لـ${records.length} طالبًا، واستبدال أي درجات سابقة لنفس الوقفة. متابعة؟`)) return;
+        const question = mode === "merge"
+          ? `سيتم دمج ${grades} درجة في ${CHECKPOINT_LABELS[checkpoint]} لـ${records.length} طالبًا (بدون حذف أي مقرر آخر). متابعة؟`
+          : `سيتم حفظ درجات ${CHECKPOINT_LABELS[checkpoint]} لـ${records.length} طالبًا، واستبدال كل درجات نفس الوقفة. متابعة؟`;
+        if (!await confirmDialog(question)) return;
         await withBusy(e.currentTarget, "جارٍ الحفظ…", async () => {
-          const result = await commitCheckpointRecords(records, { checkpoint, term });
-          await logAuditEvent("import_checkpoint_grades", { tableName: COLLECTION, count: result.saved });
-          preview.innerHTML = `<p class="hint" role="status">تم حفظ ${result.saved} طالبًا${result.removed ? ` وحذف ${result.removed} سجلًا قديمًا لم يعد بالملف` : ""}.</p>`;
+          let message;
+          if (mode === "merge") {
+            const result = await mergeAndCommitCheckpointRecords(records, { checkpoint, term });
+            message = `تم الدمج: ${result.saved} طالبًا · ${result.added} درجة جديدة · ${result.updated} درجة محدّثة.`;
+            await logAuditEvent("import_checkpoint_grades", { tableName: COLLECTION, count: result.saved });
+          } else {
+            const result = await commitCheckpointRecords(records, { checkpoint, term });
+            message = `تم حفظ ${result.saved} طالبًا${result.removed ? ` وحذف ${result.removed} سجلًا قديمًا لم يعد بالملف` : ""}.`;
+            await logAuditEvent("import_checkpoint_grades", { tableName: COLLECTION, count: result.saved });
+          }
+          preview.innerHTML = `<p class="hint" role="status">${message}</p>`;
           input.value = "";
           await refresh();
         });
@@ -202,7 +233,7 @@ export async function mountCheckpointsTab(root, { onGoto } = {}) {
       && (!filters.unsent || !r.sentAt)
       && (!q || String(r.student.name).includes(q) || String(r.student.academicId).includes(q)));
     const allOn = visible.length && visible.every((r) => selected.has(r.student.id));
-    root.innerHTML = `${importCard()}
+    root.innerHTML = `${importCard([...new Set(data.records.flatMap((r) => (r.subjects || []).map((x) => x.name).filter(Boolean)))].sort((a, b) => a.localeCompare(b, "ar")))}
       ${rows.length ? summaryCards(rows) : ""}
       <div id="cp-plan"></div>
       <div id="cp-zeros"></div>
