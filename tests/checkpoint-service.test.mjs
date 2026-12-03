@@ -177,3 +177,31 @@ test('mergeAndCommit never deletes records and updates an existing subject in pl
   assert.equal(ahmed.subjects[0].score, 22);
   assert.equal(ahmed.subjects[0].prev.score, 20);
 });
+
+// ── المهمة: 1 بكل المجالات = لم يُنجز المهمة (2026-12-03) ─────────────────
+import { buildAchievementReportHtml as reportHtml2, parentMessage as parentMsg2, adviceLines as advice2 } from '../src/modules/grades/checkpoint-report.js';
+test('gradebook task columns: all 1 = missing task, shown in report, advice and parent letter', () => {
+  const rows = [
+    ['م', 'الرقم الأكاديمي', 'اسم الطالب', 'المهمة', null, null, null, null, 'الاختبارات', null, null],
+    [null, null, null, 'مجال 1', 'مجال 2', 'مجال 3', 'المجموع', 'الدرجة المستحقة', 'اختبار\n 1', 'اختبار\n 2', 'المجموع'],
+    [null, null, null, null, null, null, null, null, null, null, null],
+    [null, null, null, 4, 4, 4, 12, 15, 25, 25, 50],
+    [1, 2025001, 'أحمد علي', 1, 1, 1, 3, 3.75, 15, 20, 35],
+    [2, 2025002, 'سالم حسن', 4, 3, 3, 10, 12.5, 15, 22, 37],
+    [3, 2025003, 'بدون', null, null, null, null, null, 15, 22, 37],
+  ];
+  const p = parseGradebookRows(rows, { checkpoint: 2, subjectName: 'التربية الإسلامية' });
+  assert.equal(p.get('2025001').subjects[0].task, 'missing');
+  assert.equal(p.get('2025002').subjects[0].task, 'done');
+  assert.equal(p.get('2025003').subjects[0].task, undefined);
+  const { records } = buildCheckpointRecords(p, students, { checkpoint: 2, term: 'ف1' });
+  const first = { checkpoint: 1, term: 'ف1', subjects: [{ name: 'التربية الإسلامية', score: 15, maxScore: 25, pct: 60 }], averagePct: 60 };
+  const c = compareCheckpoints([first, records.find((r) => r.studentId === '2025001')], 'ف1');
+  const html = reportHtml2(students[0], c);
+  assert.match(html, />المهمة</);
+  assert.match(html, /لم يُنجزها/);
+  assert.ok(advice2(c).some((l) => l.includes('لم تُنجز المهمة')));
+  assert.ok(parentMsg2(c).lines.some((l) => l.includes('لم يُنجز المهمة')));
+  const c2 = compareCheckpoints([first], 'ف1');
+  assert.doesNotMatch(reportHtml2(students[0], c2), />المهمة</);
+});

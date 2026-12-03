@@ -1,5 +1,5 @@
 import { listStudents } from "../students/students-service.js?v=2026-08-31-record-edit-1";
-import { listCheckpoints, CHECKPOINT_LABELS } from "./checkpoint-service.js?v=2026-12-02-multi-file-1";
+import { listCheckpoints, CHECKPOINT_LABELS } from "./checkpoint-service.js?v=2026-12-03-task-1";
 import { RATING_LABELS } from "./achievement-service.js?v=2026-11-03-exact-tiers-1";
 import { formatPct } from "../shared/format-pct.js?v=2026-10-01-avg-decimals-1";
 import { printMarkupInPopup } from "../forms/print-popup.js?v=2026-10-12-event-approval-1";

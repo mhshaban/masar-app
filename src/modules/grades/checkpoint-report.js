@@ -3,7 +3,7 @@
 // نفسه عند: العرض داخل مسار، التحويل إلى PDF، والطباعة. ألوان القسم:
 // كحلي + ذهبي. لا تُذكر أسماء المرشدين — الصفة فقط.
 import { formatPct } from "../shared/format-pct.js?v=2026-10-01-avg-decimals-1";
-import { CHECKPOINT_LABELS, TREND_LABELS } from "./checkpoint-service.js?v=2026-12-02-multi-file-1";
+import { CHECKPOINT_LABELS, TREND_LABELS } from "./checkpoint-service.js?v=2026-12-03-task-1";
 import { NOTE_LABELS } from "./checkpoint-schedule.js?v=2026-11-21-course-codes-1";
 
 const NAVY = "#1b2a4a";
@@ -42,6 +42,15 @@ function tile(label, value, accent = NAVY) {
     <div style="font-size:18px;font-weight:800;color:${INK};margin-top:1px;">${value}</div></div></td>`;
 }
 
+// مقررات لم يُنجز فيها الطالب المهمة (بأي من الوقفتين).
+export const taskMissingSubjects = (comparison) => comparison.subjects.filter((s) => s.first?.task === "missing" || s.second?.task === "missing");
+const hasTaskData = (comparison) => comparison.subjects.some((s) => s.first?.task || s.second?.task);
+function taskCell(row) {
+  if (row.first?.task === "missing" || row.second?.task === "missing") return `<span style="color:#b91c1c;font-weight:700;">لم يُنجزها</span>`;
+  if (row.first?.task || row.second?.task) return `<span style="color:#15803d;">منجزة</span>`;
+  return "—";
+}
+
 export function adviceLines(comparison) {
   const lines = [];
   const latest = comparison.second ? "second" : "first";
@@ -50,6 +59,8 @@ export function adviceLines(comparison) {
   const down = comparison.subjects.filter((s) => s.trend === "down");
   if (weak.length) lines.push(`تحتاج إلى متابعة ودعم في: ${weak.map((s) => s.name || s.code).join("، ")}. ننصحك بالتواصل مع معلم المقرر والاستفادة من الساعات المكتبية.`);
   if (absent.length) lines.push(`تغيّبت عن الوقفة التقويمية في: ${absent.map((s) => s.name || s.code).join("، ")}، فلم تُرصد لك فيها درجة. راجع قسم الإرشاد الأكاديمي.`);
+  const noTask = taskMissingSubjects(comparison);
+  if (noTask.length) lines.push(`لم تُنجز المهمة المطلوبة في: ${noTask.map((s) => s.name || s.code).join("، ")}. سلّمها لمعلم المقرر في أقرب وقت حتى لا تفقد درجتها.`);
   if (comparison.second && down.length) lines.push(`انخفض أداؤك بين الوقفتين في: ${down.map((s) => s.name || s.code).join("، ")}.`);
   if (comparison.second && comparison.trend === "up") lines.push("أحسنت، تحسّن معدلك بين الوقفتين. استمر على هذا المستوى.");
   if (!lines.length) lines.push("أداؤك جيد في جميع المقررات. نتمنى لك دوام التوفيق والتفوق.");
@@ -60,6 +71,14 @@ export function adviceLines(comparison) {
 // المستويات: absentAll (كل الدرجات صفر/غياب) ← low (أقل من 60٪ أو أقل من 50٪ في مقررين فأكثر)
 // ← oneWeak (مقرر واحد أقل من 50٪) ← good ← top (90٪ فأكثر بلا مقرر أقل من 50٪).
 export function parentMessage(comparison) {
+  const result = parentMessageBase(comparison);
+  const noTask = taskMissingSubjects(comparison);
+  if (!noTask.length || result.level === "absentAll") return result;
+  const line = `كما نلفت انتباهكم إلى أن ابنكم لم يُنجز المهمة المطلوبة في: ${[...new Set(noTask.map((s) => s.name || s.code))].join("، ")}، ونرجو متابعته لتسليمها.`;
+  return { ...result, lines: [...result.lines.slice(0, 1), line, ...result.lines.slice(1)] };
+}
+
+function parentMessageBase(comparison) {
   const latest = comparison.second ? "second" : "first";
   const avg = comparison.second ? comparison.secondAvg : comparison.firstAvg;
   // مقررات التقويم المستمر واللي لم تُرصد بعد لا تدخل في الحكم على الوضع.
@@ -112,6 +131,7 @@ const PARENT_ACCENT = { absentAll: "#b91c1c", low: "#b91c1c", oneWeak: GOLD, goo
 export function buildAchievementReportHtml(student, comparison, { cumulative = null, issuedAt = new Date() } = {}) {
   const date = issuedAt.toLocaleDateString("ar-BH-u-nu-latn", { year: "numeric", month: "long", day: "numeric" });
   const hasSecond = !!comparison.second;
+  const showTask = hasTaskData(comparison);
   // التقرير لازم يطلع في صفحة A4 وحدة: الصفوف تضيق كل ما زادت المقررات.
   const pad = comparison.subjects.length > 14 ? "2px" : comparison.subjects.length > 10 ? "3px" : "5px";
   const rows = comparison.subjects.map((s, i) => `
@@ -120,6 +140,7 @@ export function buildAchievementReportHtml(student, comparison, { cumulative = n
       <td style="border:1px solid ${LINE};padding:${pad} 6px;text-align:center;">${cell(s.first)}</td>
       ${hasSecond ? `<td style="border:1px solid ${LINE};padding:${pad} 6px;text-align:center;">${cell(s.second)}</td>
       <td style="border:1px solid ${LINE};padding:${pad} 6px;text-align:center;">${deltaCell(s)}</td>` : ""}
+      ${showTask ? `<td style="border:1px solid ${LINE};padding:${pad} 6px;text-align:center;">${taskCell(s)}</td>` : ""}
     </tr>`).join("");
   const advice = adviceLines(comparison);
   const parent = parentMessage(comparison);
@@ -155,8 +176,8 @@ export function buildAchievementReportHtml(student, comparison, { cumulative = n
 
   <div style="font-size:15px;font-weight:800;color:${NAVY};margin:10px 0 4px;border-right:4px solid ${GOLD};padding-right:8px;">درجات المقررات</div>
   <table style="width:100%;border-collapse:collapse;font-size:13px;">
-    <thead><tr><th ${th} style="text-align:right;">المقرر</th><th ${th}>${CHECKPOINT_LABELS[1]}</th>${hasSecond ? `<th ${th}>${CHECKPOINT_LABELS[2]}</th><th ${th}>التغيّر</th>` : ""}</tr></thead>
-    <tbody>${rows || `<tr><td colspan="${hasSecond ? 4 : 2}" style="border:1px solid ${LINE};padding:10px;text-align:center;color:${MUTED};">لا توجد درجات مرصودة</td></tr>`}</tbody>
+    <thead><tr><th ${th} style="text-align:right;">المقرر</th><th ${th}>${CHECKPOINT_LABELS[1]}</th>${hasSecond ? `<th ${th}>${CHECKPOINT_LABELS[2]}</th><th ${th}>التغيّر</th>` : ""}${showTask ? `<th ${th}>المهمة</th>` : ""}</tr></thead>
+    <tbody>${rows || `<tr><td colspan="${(hasSecond ? 4 : 2) + (showTask ? 1 : 0)}" style="border:1px solid ${LINE};padding:10px;text-align:center;color:${MUTED};">لا توجد درجات مرصودة</td></tr>`}</tbody>
   </table>
 
   <div style="font-size:15px;font-weight:800;color:${NAVY};margin:10px 0 4px;border-right:4px solid ${GOLD};padding-right:8px;">توجيهات قسم الإرشاد الأكاديمي</div>

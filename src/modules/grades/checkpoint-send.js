@@ -4,8 +4,8 @@
 import { ensureHtml2Pdf } from "../../services/vendor-loader.js?v=2026-11-18-checkpoints-1";
 import { get, save, list as listAll } from "../../services/cloud-runtime.js";
 import { getStudentAcademicSummary } from "./term-progress-service.js?v=2026-09-24-no-synthetic-terms-1";
-import { COLLECTION, compareCheckpoints, getStudentCheckpoints, missingSectionCourses } from "./checkpoint-service.js?v=2026-12-02-multi-file-1";
-import { buildAchievementReportHtml, emailSubject, emailBody, emailHtml, reportFileName } from "./checkpoint-report.js?v=2026-11-30-one-page-1";
+import { COLLECTION, compareCheckpoints, getStudentCheckpoints, missingSectionCourses } from "./checkpoint-service.js?v=2026-12-03-task-1";
+import { buildAchievementReportHtml, emailSubject, emailBody, emailHtml, reportFileName } from "./checkpoint-report.js?v=2026-12-03-task-1";
 import { buildEml } from "./checkpoint-eml.js?v=2026-11-21-course-codes-1";
 import { scheduleCourseRows, fillMissingCodes } from "./checkpoint-schedule.js?v=2026-11-21-course-codes-1";
 import { logAuditEvent } from "../audit/audit-service.js?v=2026-09-04-audit-1";
