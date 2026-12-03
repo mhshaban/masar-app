@@ -189,11 +189,13 @@ test('gradebook task columns: all 1 = missing task, shown in report, advice and 
     [1, 2025001, 'أحمد علي', 1, 1, 1, 3, 3.75, 15, 20, 35],
     [2, 2025002, 'سالم حسن', 4, 3, 3, 10, 12.5, 15, 22, 37],
     [3, 2025003, 'بدون', null, null, null, null, null, 15, 22, 37],
+    [4, '2025 /004', 'تجاري', 4, 4, 4, 12, 15, 18, 19, 37],
   ];
   const p = parseGradebookRows(rows, { checkpoint: 2, subjectName: 'التربية الإسلامية' });
   assert.equal(p.get('2025001').subjects[0].task, 'missing');
   assert.equal(p.get('2025002').subjects[0].task, 'done');
   assert.equal(p.get('2025003').subjects[0].task, undefined);
+  assert.equal(p.get('2025004').subjects[0].score, 19); // رقم تجاري بمسافة وشرطة
   const { records } = buildCheckpointRecords(p, students, { checkpoint: 2, term: 'ف1' });
   const first = { checkpoint: 1, term: 'ف1', subjects: [{ name: 'التربية الإسلامية', score: 15, maxScore: 25, pct: 60 }], averagePct: 60 };
   const c = compareCheckpoints([first, records.find((r) => r.studentId === '2025001')], 'ف1');

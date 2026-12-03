@@ -114,7 +114,9 @@ export function parseGradebookRows(rows, { checkpoint = 1, subjectName = "", sub
   let maxScore = null;
   for (const row of rows.slice(found.rowIndex + 1)) {
     if (!row) continue;
-    const id = normalizeKey(clean(row[cols.studentId]));
+    // أرقام الكشوف التجارية تأتي أحياناً بمسافة وشرطة مائلة مثل «2023 /0115».
+    const rawId = normalizeKey(clean(row[cols.studentId]));
+    const id = /^[\d\s/\-]+$/.test(rawId) ? rawId.replace(/\D/g, "") : rawId;
     if (!id || !/^\d{5,}$/.test(id)) {
       // صف الدرجات العظمى (أرقام بلا رقم أكاديمي) قبل أول طالب.
       if (maxScore == null && !students.size && num(row[scoreIdx]) > 0) maxScore = num(row[scoreIdx]);
