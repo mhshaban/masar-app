@@ -75,10 +75,30 @@ function findGradebookColumns(rows) {
       const m = /^اختبار([12])$/.exec(normalizeKey(compact(cell)));
       if (m && tests[m[1]] === undefined) tests[m[1]] = idx;
     });
-    if (tests[1] !== undefined || tests[2] !== undefined) return { rowIndex: i, tests };
+    if (tests[1] !== undefined || tests[2] !== undefined) return { rowIndex: i, tests, task: findTaskColumns(rows, i) };
   }
   return null;
 }
+// أعمدة «المهمة» (مجال 1..3، كل مجال من 4). المعلم يرصد 1 بكل المجالات
+// للطالب اللي ما سلّم المهمة، فهذا يعني «لم يُنجز المهمة».
+function findTaskColumns(rows, subRow) {
+  for (let i = 0; i < subRow; i++) {
+    const start = (rows[i] || []).findIndex((cell) => normalizeKey(compact(cell)) === normalizeKey("المهمة"));
+    if (start < 0) continue;
+    const sub = rows[subRow] || [];
+    const cols = [];
+    for (let c = start; c < start + 5 && cols.length < 3; c++) if (/^مجال\d$/.test(normalizeKey(compact(sub[c])))) cols.push(c);
+    return cols.length ? cols : null;
+  }
+  return null;
+}
+export function taskStatusOf(row, cols) {
+  if (!cols) return null;
+  const vals = cols.map((c) => num(row[c]));
+  if (vals.some((v) => v == null)) return null;
+  return vals.every((v) => v === 1) ? "missing" : "done";
+}
+
 export const isGradebookSheet = (rows) => !!findGradebookColumns(rows || []);
 
 export function parseGradebookRows(rows, { checkpoint = 1, subjectName = "", subjectCode = "" } = {}) {
@@ -94,7 +114,9 @@ export function parseGradebookRows(rows, { checkpoint = 1, subjectName = "", sub
   let maxScore = null;
   for (const row of rows.slice(found.rowIndex + 1)) {
     if (!row) continue;
-    const id = normalizeKey(clean(row[cols.studentId]));
+    // أرقام الكشوف التجارية تأتي أحياناً بمسافة وشرطة مائلة مثل «2023 /0115».
+    const rawId = normalizeKey(clean(row[cols.studentId]));
+    const id = /^[\d\s/\-]+$/.test(rawId) ? rawId.replace(/\D/g, "") : rawId;
     if (!id || !/^\d{5,}$/.test(id)) {
       // صف الدرجات العظمى (أرقام بلا رقم أكاديمي) قبل أول طالب.
       if (maxScore == null && !students.size && num(row[scoreIdx]) > 0) maxScore = num(row[scoreIdx]);
@@ -103,6 +125,8 @@ export function parseGradebookRows(rows, { checkpoint = 1, subjectName = "", sub
     const studentName = cols.studentName !== undefined ? clean(row[cols.studentName]) : "";
     const entry = scoreEntry({ code: subjectCode, name: subjectName, score: row[scoreIdx], maxScore: maxScore ?? 25, percentage: null });
     if (!entry) continue; // خانة فاضية = لم تُرصد بعد
+    const task = taskStatusOf(row, found.task);
+    if (task) entry.task = task;
     students.set(id, { studentName, subjects: [entry] });
   }
   return students;
@@ -245,7 +269,7 @@ export function mergeCheckpointRecords(incoming, existingRecords) {
     const subjects = [...(old.subjects || [])];
     for (const s of fresh) {
       const i = subjects.findIndex((x) => subjectKey(x) === subjectKey(s) || (x.name && x.name === s.name));
-      if (i >= 0) { subjects[i] = { ...s, prev: { score: subjects[i].score ?? null, status: subjects[i].status ?? null } }; updated++; }
+      if (i >= 0) { subjects[i] = { ...(subjects[i].task && !s.task ? { task: subjects[i].task } : {}), ...s, prev: { score: subjects[i].score ?? null, status: subjects[i].status ?? null } }; updated++; }
       else { subjects.push(s); added++; }
     }
     return { ...old, subjects, averagePct: averageOf(subjects), importedAt: rec.importedAt, sourceFile: [old.sourceFile, rec.sourceFile].filter(Boolean).join(" + ").slice(0, 300) };

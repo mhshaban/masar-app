@@ -8,11 +8,11 @@ import { listStudents } from "../students/students-service.js?v=2026-08-31-recor
 import { formatPct } from "../shared/format-pct.js?v=2026-10-01-avg-decimals-1";
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
 import { logAuditEvent } from "../audit/audit-service.js?v=2026-09-04-audit-1";
-import { CHECKPOINT_LABELS, TREND_LABELS, DEFAULT_TERM, parseCheckpointRows, parseGradebookRows, isGradebookSheet, combineParsed, buildCheckpointRecords, commitCheckpointRecords, mergeAndCommitCheckpointRecords, compareCheckpoints, getStudentCheckpoints, termsOf, COLLECTION } from "./checkpoint-service.js?v=2026-12-02-multi-file-1";
+import { CHECKPOINT_LABELS, TREND_LABELS, DEFAULT_TERM, parseCheckpointRows, parseGradebookRows, isGradebookSheet, combineParsed, buildCheckpointRecords, commitCheckpointRecords, mergeAndCommitCheckpointRecords, compareCheckpoints, getStudentCheckpoints, termsOf, COLLECTION } from "./checkpoint-service.js?v=2026-12-03-task-1";
 import { mountPlanCard } from "./checkpoint-plan-ui.js?v=2026-11-21-course-codes-1";
 import { mountZeroReview } from "./checkpoint-zeros-ui.js?v=2026-11-21-course-codes-1";
-import { buildStudentReport, fillCodesFromSchedule, sendStudentReport, downloadStudentReport, allCheckpointRecords } from "./checkpoint-send.js?v=2026-11-30-one-page-1";
-import { buildBulkPackage, applyBulkResult } from "./checkpoint-bulk.js?v=2026-11-30-one-page-1";
+import { buildStudentReport, fillCodesFromSchedule, sendStudentReport, downloadStudentReport, allCheckpointRecords } from "./checkpoint-send.js?v=2026-12-03-task-1";
+import { buildBulkPackage, applyBulkResult } from "./checkpoint-bulk.js?v=2026-12-03-task-1";
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pct = (v) => (v == null ? "—" : `${formatPct(v)}٪`);
