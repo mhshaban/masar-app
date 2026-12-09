@@ -194,7 +194,7 @@ export async function renderTeacherPhotoReview(root) {
   root.innerHTML = `
     <div class="card" style="margin-bottom:16px;">
       <div class="forms-toolbar"><div><h2>صور البطاقات التعريفية</h2><div class="hint">يدخل المعلم برقمه الشخصي ورقم هاتفه المسجّل، فيؤكد صورته أو يرفع صورة جديدة تظهر هنا للاعتماد.</div></div>
-      <div class="forms-actions"><button class="btn btn-ghost" id="tp-copy" type="button">نسخ رابط المعلمين</button><a class="btn btn-ghost" style="text-decoration:none;" href="${esc(pageUrl)}" target="_blank" rel="noopener">فتح الصفحة</a><button class="btn btn-ghost" id="tp-zip" type="button">تنزيل الصور المعتمدة (ZIP)</button></div></div>
+      <div class="forms-actions"><button class="btn btn-ghost" id="tp-copy" type="button">نسخ رابط المعلمين</button><button class="btn btn-ghost" id="tp-open" type="button">فتح الصفحة</button><button class="btn btn-ghost" id="tp-zip" type="button">تنزيل الصور المعتمدة (ZIP)</button></div></div>
     </div>
     <div class="grid g4" style="margin-bottom:16px;" id="tp-cards"></div>
     <div class="card"><div class="forms-toolbar"><div class="search"><input id="tp-search" type="search" placeholder="بحث بالاسم أو القسم..."></div><div class="hint" id="tp-count"></div></div><div id="tp-table"></div></div>`;
@@ -292,6 +292,7 @@ export async function renderTeacherPhotoReview(root) {
   }
 
   root.querySelector("#tp-search").addEventListener("input", (e) => { state.query = e.target.value; renderTable(); });
+  root.querySelector("#tp-open").addEventListener("click", () => window.open(pageUrl, "_blank", "noopener"));
   root.querySelector("#tp-copy").addEventListener("click", async () => {
     try { await navigator.clipboard.writeText(pageUrl); notify("تم نسخ الرابط"); }
     catch { window.prompt("انسخ الرابط:", pageUrl); }
