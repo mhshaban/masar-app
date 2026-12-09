@@ -12,10 +12,10 @@ test("المنطقة من رقم المجمع، والمجمع غير المعر
   assert.ok(html.includes("مجمع 205"));
 });
 
-test("بيانات البطاقة: المواصلات المختصرة، وبدون مواصلات = لا يستخدم", () => {
+test("بيانات البطاقة: المواصلات المختصرة، وبدون مواصلات = مواصلات خاصة", () => {
   assert.equal(studentCardData({ transport: "الفترتان (الذهاب والعودة)" }).transport, "ذهاب وعودة");
   assert.equal(studentCardData({ transport: "العودة من المدرسة فقط" }).transport, "العودة فقط");
-  assert.equal(studentCardData({}).transport, "لا يستخدم");
+  assert.equal(studentCardData({}).transport, "مواصلات خاصة");
   const d = studentCardData({ academicId: "20244119", complexNumber: "813" });
   assert.equal(d.area, "مدينة عيسى");
   assert.equal(d.academicId, "20244119");
