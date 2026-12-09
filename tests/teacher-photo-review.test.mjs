@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/fake-cloud-backend.mjs";
-import { normalizePersonalNo, buildPhotoRows, filterPhotoRows, buildStoredZip } from "../src/modules/forms/teacher-photo-review.js";
+import { normalizePersonalNo, buildPhotoRows, filterPhotoRows, buildStoredZip, isNewApproved } from "../src/modules/forms/teacher-photo-review.js";
 
 const teachers = [
   { id: "teacher-1", name: "أ", personalNo: "٨٥٠١٠١٢٣٤", department: "الرياضيات" },
@@ -47,4 +47,13 @@ test("stored zip has valid signatures and entry count", async () => {
   const end = bytes.length - 22;
   assert.equal(view.getUint32(end, true), 0x06054b50);
   assert.equal(view.getUint16(end + 10, true), 2);
+});
+
+test("new approved = approved and not downloaded since approval", () => {
+  assert.equal(isNewApproved({ status: "approved", approvedAt: "2026-12-09T10:00:00Z" }), true);
+  assert.equal(isNewApproved({ status: "approved", approvedAt: "2026-12-09T10:00:00Z", downloadedAt: "2026-12-09T11:00:00Z" }), false);
+  assert.equal(isNewApproved({ status: "approved", approvedAt: "2026-12-10T10:00:00Z", downloadedAt: "2026-12-09T11:00:00Z" }), true);
+  assert.equal(isNewApproved({ status: "pending" }), false);
+  const { counts } = buildPhotoRows(teachers, [{ id: "teacher-1", status: "approved", approvedAt: "2026-12-09T10:00:00Z" }], current);
+  assert.equal(counts.newApproved, 1);
 });
