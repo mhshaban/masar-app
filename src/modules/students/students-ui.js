@@ -8,6 +8,8 @@ import { getCurrentProfile } from "../../services/auth-service.js";
 import { findStudentScheduleFiles, openScheduleFile } from "./student-schedule-local.js?v=2026-09-07-finish-1";
 import { findStudentPhotoFiles, studentPhotoObjectUrl, requestStudentPhotoAccessOnNextGesture } from "./student-photo-local.js?v=2026-11-16-photo-permission-1";
 import { cloudStudentPhotoUrl } from "./student-photo-cloud.js?v=2026-11-16-cloud-photos-1";
+import { printStudentCards } from "./student-id-card.js?v=2026-12-09-student-id-1";
+import { shrinkPhoto } from "../forms/teacher-id-card.js?v=2026-12-02-teacher-id-1";
 import { listWhere } from "../../services/cloud-runtime.js";
 import { getStudentAcademicSummary, getStudentTermTimeline } from "../grades/term-progress-service.js?v=2026-09-24-no-synthetic-terms-1";
 import { ratingForPct, RATING_LABELS } from "../grades/achievement-service.js?v=2026-11-03-exact-tiers-1";
@@ -135,7 +137,7 @@ function renderEmptyState(container, { isAdmin, onGoto } = {}) {
 // destroy and recreate the <input> itself, dropping keyboard focus after
 // every single character — confirmed as the reported "search box only
 // accepts one letter" bug.
-function renderFilters(root, options, current, onChange, onQueryChange, onSectionChange, onPrintSection, onPrintSettingsChange, onLoadPhotos) {
+function renderFilters(root, options, current, onChange, onQueryChange, onSectionChange, onPrintSection, onPrintSettingsChange, onLoadPhotos, onIssueCards) {
   root.innerHTML = `
     <div class="search" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; max-width:none;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -157,6 +159,7 @@ function renderFilters(root, options, current, onChange, onQueryChange, onSectio
       </select>
       <button class="btn btn-ghost" id="students-print-section" ${current.section ? "" : "disabled"}>طباعة الشعبة</button>
       <button class="btn btn-ghost" id="students-load-photos">عرض صور الطلاب</button>
+      <button class="btn btn-ghost" id="students-issue-cards" title="بطاقة طالب لكل طالب في نتائج البحث والتصفية الحالية">إصدار بطاقات الطلبة</button>
     </div>
     ${current.section ? `<details class="card print-settings" style="margin:-2px 0 16px; padding:12px 14px;"${current.printTitle || current.printInstructions ? " open" : ""}>
       <summary style="cursor:pointer; font-weight:700; font-size:13px;">إعدادات طباعة كشف الشعبة ${esc(current.section)} (العنوان والتعليمات)</summary>
@@ -175,6 +178,37 @@ function renderFilters(root, options, current, onChange, onQueryChange, onSectio
   root.querySelector("#students-print-title")?.addEventListener("input", (e) => onPrintSettingsChange({ printTitle: e.target.value }));
   root.querySelector("#students-print-instructions")?.addEventListener("input", (e) => onPrintSettingsChange({ printInstructions: e.target.value }));
   root.querySelector("#students-load-photos").addEventListener("click", onLoadPhotos);
+  root.querySelector("#students-issue-cards").addEventListener("click", (event) => onIssueCards?.(event.currentTarget));
+}
+
+// إصدار بطاقة/بطاقات الطلبة: الصورة من مجلد مسار (صور الطلاب باسم الرقم
+// الأكاديمي) أولًا، ثم الصورة السحابية، وإلا يظهر رسم بديل مكان الصورة.
+export async function issueStudentCards(students, popup = null) {
+  const target = popup || window.open("", "_blank");
+  if (!target) { notify("اسمح بفتح نافذة الطباعة في المتصفح."); return; }
+  target.document.body.textContent = students.length === 1 ? "جارٍ تجهيز البطاقة…" : `جارٍ تجهيز ${students.length} بطاقة…`;
+  const local = await findStudentPhotoFiles(students, { prompt: false, refresh: false }).catch(() => ({ connected: false, matches: new Map() }));
+  const entries = [];
+  let missing = 0;
+  for (const student of students) {
+    let photoUrl = "";
+    try {
+      const match = local.matches?.get(String(student.id));
+      if (match) photoUrl = await shrinkPhoto(await match.handle.getFile(), 360);
+    } catch { /* الصورة السحابية بديل */ }
+    try {
+      if (!photoUrl) {
+        const cloudUrl = await cloudStudentPhotoUrl(student.academicId || student.id);
+        if (cloudUrl) photoUrl = await shrinkPhoto(await (await fetch(cloudUrl)).blob(), 360);
+      }
+    } catch { /* رسم بديل */ }
+    if (!photoUrl) missing++;
+    entries.push({ student, photoUrl });
+    if (entries.length % 50 === 0 && !target.closed) target.document.body.textContent = `جارٍ تجهيز البطاقات… ${entries.length} من ${students.length}`;
+  }
+  if (target.closed) return;
+  await printStudentCards(entries, { popup: target });
+  if (missing) notify(missing === 1 ? "لا توجد صورة لهذا الطالب؛ ظهر رسم بديل مكان الصورة." : `${missing} بطاقة بدون صورة؛ ظهر رسم بديل مكان الصورة.${local.connected ? "" : " اربط مجلد مسار (زر «عرض صور الطلاب») لاستخدام صور جهازك."}`);
 }
 
 function printSectionRoster(students, section, popup, { title = "", instructions = "" } = {}) {
@@ -358,7 +392,7 @@ async function renderDetail(container, id, onBack, onGoto) {
         </div>
       </div>
       <div class="meta">الرقم الأكاديمي ${esc(s.academicId) || "—"}</div>
-      <div class="forms-actions"><button class="btn btn-ghost" id="student-photo-load">عرض الصورة</button><button class="btn btn-ghost" id="student-profile-export">تصدير ملف الطالب (Word)</button><button class="btn btn-primary" id="student-edit">تعديل بيانات الطالب</button></div>
+      <div class="forms-actions"><button class="btn btn-ghost" id="student-photo-load">عرض الصورة</button><button class="btn btn-ghost" id="student-id-card">بطاقة الطالب</button><button class="btn btn-ghost" id="student-profile-export">تصدير ملف الطالب (Word)</button><button class="btn btn-primary" id="student-edit">تعديل بيانات الطالب</button></div>
     </div>
 
     ${hasGuidanceFlags ? `
@@ -549,6 +583,7 @@ async function renderDetail(container, id, onBack, onGoto) {
       button.disabled = false;
     }
   });
+  container.querySelector("#student-id-card").addEventListener("click", () => { void issueStudentCards([s]); });
   const photoButton = container.querySelector("#student-photo-load");
   const loadDetailPhoto = async (prompt = false, refresh = false) => {
     try {
@@ -772,7 +807,7 @@ export async function mountStudentsView(container, { onGoto, studentId } = {}) {
   const onChange = async (next) => {
     state = next;
     drawStats();
-    renderFilters(container.querySelector("#students-filters"), options, state, onChange, onQueryChange, onSectionChange, onPrintSection, onPrintSettingsChange, onLoadPhotos);
+    renderFilters(container.querySelector("#students-filters"), options, state, onChange, onQueryChange, onSectionChange, onPrintSection, onPrintSettingsChange, onLoadPhotos, onIssueCards);
     updatePrintButton();
     await refresh();
   };
@@ -807,6 +842,24 @@ export async function mountStudentsView(container, { onGoto, studentId } = {}) {
     }
   };
 
+  const onIssueCards = async (button) => {
+    const popup = window.open("", "_blank");
+    if (!popup) { notify("اسمح بفتح نافذة الطباعة في المتصفح."); return; }
+    if (button) button.disabled = true;
+    try {
+      const { rows } = await searchStudentsPage({ ...state, offset: 0, limit: 5000 });
+      let students = state.section.trim() ? rows.filter((s) => !excludedIds.has(String(s.id))) : rows;
+      if (ratingFilter) students = students.filter((s) => s.prepSchoolResults?.average != null && ratingForPct(Number(s.prepSchoolResults.average)).label === ratingFilter);
+      if (!students.length) { popup.close(); notify("لا يوجد طلبة مطابقون للتصفية الحالية."); return; }
+      await issueStudentCards(students, popup);
+    } catch (error) {
+      if (!popup.closed) popup.close();
+      notify(error.message || "تعذّر إصدار البطاقات.");
+    } finally {
+      if (button) button.disabled = false;
+    }
+  };
+
   const onPrintSection = async () => {
     const section = state.section.trim();
     if (!section) return;
@@ -831,6 +884,6 @@ export async function mountStudentsView(container, { onGoto, studentId } = {}) {
   };
 
   drawStats();
-  renderFilters(container.querySelector("#students-filters"), options, state, onChange, onQueryChange, onSectionChange, onPrintSection, onPrintSettingsChange, onLoadPhotos);
+  renderFilters(container.querySelector("#students-filters"), options, state, onChange, onQueryChange, onSectionChange, onPrintSection, onPrintSettingsChange, onLoadPhotos, onIssueCards);
   await refresh();
 }
