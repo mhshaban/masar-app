@@ -39,6 +39,13 @@ export function teacherPhotoStatus(response) {
 }
 
 // يجمع المعلمين مع ردودهم ووجود صورة معتمدة، ويعدّ كل حالة.
+// صورة «معتمدة جديدة» = اعتُمدت ولم تُنزَّل بعد اعتمادها (downloadedAt أقدم
+// من approvedAt أو غير موجود)، فيُنزِّل القسم كل صورة مرة واحدة فقط.
+export function isNewApproved(response) {
+  if (response?.status !== "approved" || !response.approvedAt) return false;
+  return !response.downloadedAt || response.downloadedAt < response.approvedAt;
+}
+
 export function buildPhotoRows(teachers, responses, currentNames) {
   const byId = new Map(responses.map((r) => [String(r.id), r]));
   const rows = teachers.map((teacher) => {
@@ -51,9 +58,10 @@ export function buildPhotoRows(teachers, responses, currentNames) {
       when: response?.approvedAt || response?.rejectedAt || response?.submittedAt || response?.confirmedAt || "",
     };
   });
-  const counts = { all: rows.length, none: 0, confirmed: 0, pending: 0, approved: 0, rejected: 0, nophoto: 0 };
+  const counts = { all: rows.length, none: 0, confirmed: 0, pending: 0, approved: 0, rejected: 0, nophoto: 0, newApproved: 0 };
   for (const row of rows) {
     counts[row.status]++;
+    if (row.hasPhoto && isNewApproved(row.response)) counts.newApproved++;
     if (!row.hasPhoto && row.status !== "pending") counts.nophoto++;
   }
   return { rows, counts };
@@ -194,7 +202,7 @@ export async function renderTeacherPhotoReview(root) {
   root.innerHTML = `
     <div class="card" style="margin-bottom:16px;">
       <div class="forms-toolbar"><div><h2>صور البطاقات التعريفية</h2><div class="hint">يدخل المعلم برقمه الشخصي ورقم هاتفه المسجّل، فيؤكد صورته أو يرفع صورة جديدة تظهر هنا للاعتماد.</div></div>
-      <div class="forms-actions"><button class="btn btn-ghost" id="tp-copy" type="button">نسخ رابط المعلمين</button><button class="btn btn-ghost" id="tp-open" type="button">فتح الصفحة</button><button class="btn btn-ghost" id="tp-zip" type="button">تنزيل الصور المعتمدة (ZIP)</button></div></div>
+      <div class="forms-actions"><button class="btn btn-ghost" id="tp-copy" type="button">نسخ رابط المعلمين</button><button class="btn btn-ghost" id="tp-open" type="button">فتح الصفحة</button><button class="btn btn-primary" id="tp-zip" type="button"></button><button class="link-btn" id="tp-zip-all" type="button" title="كل الصور الحالية لكل المعلمين">تنزيل كل الصور</button></div></div>
     </div>
     <div class="grid g4" style="margin-bottom:16px;" id="tp-cards"></div>
     <div class="card"><div class="forms-toolbar"><div class="search"><input id="tp-search" type="search" placeholder="بحث بالاسم أو القسم..."></div><div class="hint" id="tp-count"></div></div><div id="tp-table"></div></div>`;
@@ -253,6 +261,7 @@ export async function renderTeacherPhotoReview(root) {
     state.data = buildPhotoRows(teachers, fresh, names);
     renderCards();
     renderTable();
+    renderZipButton();
   }
 
   async function approve(id, btn) {
@@ -297,38 +306,68 @@ export async function renderTeacherPhotoReview(root) {
     try { await navigator.clipboard.writeText(pageUrl); notify("تم نسخ الرابط"); }
     catch { window.prompt("انسخ الرابط:", pageUrl); }
   });
-  root.querySelector("#tp-zip").addEventListener("click", async (event) => {
-    const btn = event.currentTarget;
-    const rows = state.data.rows.filter((r) => r.hasPhoto && r.pn);
-    if (!rows.length) return notify("لا توجد صور معتمدة");
+  const zipBtn = root.querySelector("#tp-zip");
+  const renderZipButton = () => {
+    const n = state.data.counts.newApproved;
+    zipBtn.textContent = `تنزيل المعتمدة الجديدة (${n})`;
+    zipBtn.disabled = !n;
+    zipBtn.title = n ? "الصور التي اعتُمدت ولم تُنزَّل بعد — كل صورة تُنزَّل مرة واحدة" : "لا توجد صور معتمدة جديدة منذ آخر تنزيل";
+  };
+
+  async function downloadZip(rows, btn, fileLabel) {
     btn.disabled = true;
     const label = btn.textContent;
+    const done = [];
     try {
       const files = [];
       for (let i = 0; i < rows.length; i += 6) {
         btn.textContent = `جارٍ التنزيل ${Math.min(i + 6, rows.length)}/${rows.length}…`;
         const batch = await Promise.all(rows.slice(i, i + 6).map(async (r) => {
-          try { return { name: `${r.pn}.jpg`, bytes: new Uint8Array(await (await fetchPhotoBlob(`current/${r.pn}.jpg`)).arrayBuffer()) }; }
+          try { const file = { name: `${r.pn}.jpg`, bytes: new Uint8Array(await (await fetchPhotoBlob(`current/${r.pn}.jpg`)).arrayBuffer()) }; done.push(r); return file; }
           catch { return null; }
         }));
         files.push(...batch.filter(Boolean));
       }
+      if (!files.length) throw new Error("تعذّر تنزيل الصور");
       const link = document.createElement("a");
       link.href = URL.createObjectURL(buildStoredZip(files));
-      link.download = `صور المعلمين المعتمدة ${new Date().toISOString().slice(0, 10)}.zip`;
+      link.download = `${fileLabel} ${new Date().toISOString().slice(0, 10)}.zip`;
       document.body.append(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(link.href), 5000);
       notify(`تم تنزيل ${files.length} صورة`);
+      return done;
     } catch (error) {
       notify(error.message || "تعذّر تنزيل الصور");
+      return [];
     } finally {
-      btn.disabled = false;
       btn.textContent = label;
+      btn.disabled = false;
     }
+  }
+
+  zipBtn.addEventListener("click", async () => {
+    const rows = state.data.rows.filter((r) => r.hasPhoto && r.pn && isNewApproved(r.response));
+    if (!rows.length) return notify("لا توجد صور معتمدة جديدة");
+    const done = await downloadZip(rows, zipBtn, "صور المعلمين المعتمدة الجديدة");
+    if (!done.length) return renderZipButton();
+    const now = new Date().toISOString();
+    try {
+      for (const r of done) await save(RESPONSES, { ...r.response, id: r.id, downloadedAt: now });
+      await refresh();
+    } catch (error) {
+      notify(error.message || "نُزّلت الصور لكن تعذّر تعليمها كمنزّلة");
+    }
+  });
+
+  root.querySelector("#tp-zip-all").addEventListener("click", async (event) => {
+    const rows = state.data.rows.filter((r) => r.hasPhoto && r.pn);
+    if (!rows.length) return notify("لا توجد صور");
+    await downloadZip(rows, event.currentTarget, "صور المعلمين - الكل");
   });
 
   renderCards();
   renderTable();
+  renderZipButton();
 }
