@@ -36,3 +36,12 @@ test("الترتيب: الرقم الأكاديمي ثم المستوى ثم ا�
   assert.ok(!html.includes("999999999") && !html.includes("33333333"));
   assert.ok(html.includes("علي &lt;b&gt;"));
 });
+
+test("ملاحظة الإرشاد الاجتماعي: الشريط السفلي كحلي بدون كتابة الملاحظة", () => {
+  const flagged = studentCardMarkup({ track: "الصناعي", socialGuidance: "ملاحظة سرية" });
+  assert.ok(flagged.includes('sidc-foot sidc-flag'));
+  assert.ok(!flagged.includes("ملاحظة سرية"));
+  assert.ok(!studentCardMarkup({ track: "التجاري", socialGuidance: "  " }).includes("sidc-flag"));
+  assert.ok(!studentCardMarkup({ track: "التجاري" }).includes("sidc-flag"));
+  assert.ok(STUDENT_CARD_CSS.includes(".sidc-foot.sidc-flag { background: #1b2d50; }"));
+});
