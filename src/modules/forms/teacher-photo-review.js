@@ -90,8 +90,10 @@ async function listCurrentPhotoNames() {
   }
 }
 
+// cache: "no-store": الصورة المعتمدة تُستبدل بنفس الاسم، فبدونه يعرض
+// المتصفح النسخة القديمة المخزّنة عنده (max-age ساعة) بعد الاعتماد.
 async function fetchPhotoBlob(path) {
-  const res = await fetch(`${SB_URL}/storage/v1/object/authenticated/${BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: authHeaders() });
+  const res = await fetch(`${SB_URL}/storage/v1/object/authenticated/${BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: authHeaders(), cache: "no-store" });
   if (!res.ok) throw new Error("تعذّر تنزيل الصورة.");
   return res.blob();
 }

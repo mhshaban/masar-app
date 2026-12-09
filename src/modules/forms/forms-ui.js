@@ -954,7 +954,7 @@ export async function mountTeachersView(container, options = {}) {
     container.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
     content.innerHTML = '<div class="empty" role="status">جارٍ تحميل البيانات…</div>';
     try {
-      if (tab === "photos") await (await import("./teacher-photo-review.js?v=2026-12-09-teacher-photos-1")).renderTeacherPhotoReview(content);
+      if (tab === "photos") await (await import("./teacher-photo-review.js?v=2026-12-09-teacher-photos-2")).renderTeacherPhotoReview(content);
       else await renderTeachers(content);
     } catch (error) {
       console.error("تعذر تحميل بيانات المعلمين", error);
