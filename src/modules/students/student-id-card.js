@@ -40,7 +40,7 @@ export function studentCardData(student = {}) {
     department: clean(student.department),
     block,
     area: clean(student.area) || areaForBlock(block),
-    transport: transport ? (TRANSPORT_LABELS[transport] || transport) : "لا يستخدم",
+    transport: transport ? (TRANSPORT_LABELS[transport] || transport) : "مواصلات خاصة",
   };
 }
 

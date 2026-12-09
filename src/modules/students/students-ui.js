@@ -8,7 +8,7 @@ import { getCurrentProfile } from "../../services/auth-service.js";
 import { findStudentScheduleFiles, openScheduleFile } from "./student-schedule-local.js?v=2026-09-07-finish-1";
 import { findStudentPhotoFiles, studentPhotoObjectUrl, requestStudentPhotoAccessOnNextGesture } from "./student-photo-local.js?v=2026-11-16-photo-permission-1";
 import { cloudStudentPhotoUrl } from "./student-photo-cloud.js?v=2026-11-16-cloud-photos-1";
-import { printStudentCards } from "./student-id-card.js?v=2026-12-09-student-id-1";
+import { printStudentCards } from "./student-id-card.js?v=2026-12-09-student-id-2";
 import { shrinkPhoto } from "../forms/teacher-id-card.js?v=2026-12-02-teacher-id-1";
 import { listWhere } from "../../services/cloud-runtime.js";
 import { getStudentAcademicSummary, getStudentTermTimeline } from "../grades/term-progress-service.js?v=2026-09-24-no-synthetic-terms-1";
