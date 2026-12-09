@@ -141,7 +141,7 @@
     <div class="done-icon">✓</div>
     <h2 id="done-title"></h2>
     <p id="done-text"></p>
-    <button class="btn btn-ghost" id="done-back" type="button">رجوع</button>
+    <button class="btn btn-ghost" id="done-back" type="button">إغلاق</button>
   </section>
 
   <input id="file" type="file" accept="image/*" hidden>
@@ -432,7 +432,14 @@
     $("done-text").textContent = text;
     show("step-done");
   }
-  $("done-back").addEventListener("click", () => { renderView(); show("step-view"); });
+  // «إغلاق»: يغلق التبويب إن سمح المتصفح (غالبًا لا يسمح إذا فُتح الرابط من
+  // واتساب أو البريد)، وإلا يمسح البيانات ويرجع لشاشة الدخول.
+  $("done-back").addEventListener("click", () => {
+    creds = null; info = null;
+    $("pn").value = ""; $("phone").value = "";
+    show("step-login");
+    try { window.close(); } catch { /* ignore */ }
+  });
 })();
 </script>
 </body>
