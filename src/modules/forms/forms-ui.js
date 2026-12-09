@@ -947,19 +947,23 @@ async function renderAttendanceSheet(root, kind = "attendance") {
 // "استمارة جديدة" ليتنقل بنفسه لسجل الاستمارات ويبحث عن نفس الاستمارة.
 // بيانات المعلمين شاشة مستقلة بالقائمة الجانبية ("المعلمين") بدل تبويب داخل
 // الاستمارات والسجلات.
-export async function mountTeachersView(container) {
-  container.innerHTML = `<div class="topbar"><div><h1>المعلمين</h1><div class="sub">بيانات المعلمين وصورهم وأرقام تواصلهم — تُستخدم أيضًا لتعبئة المعلمين المرافقين بكشوف الفعاليات</div></div></div><div id="teachers-content"><div class="empty" role="status">جارٍ تحميل البيانات…</div></div>`;
+export async function mountTeachersView(container, options = {}) {
+  container.innerHTML = `<div class="topbar"><div><h1>المعلمين</h1><div class="sub">بيانات المعلمين وصورهم وأرقام تواصلهم — تُستخدم أيضًا لتعبئة المعلمين المرافقين بكشوف الفعاليات</div></div></div><div class="tabs" role="tablist"><button class="tab" data-tab="list">بيانات المعلمين</button><button class="tab" data-tab="photos">صور البطاقات</button></div><div id="teachers-content"><div class="empty" role="status">جارٍ تحميل البيانات…</div></div>`;
   const content = container.querySelector("#teachers-content");
-  const load = async () => {
+  const show = async (tab) => {
+    container.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
+    content.innerHTML = '<div class="empty" role="status">جارٍ تحميل البيانات…</div>';
     try {
-      await renderTeachers(content);
+      if (tab === "photos") await (await import("./teacher-photo-review.js?v=2026-12-09-teacher-photos-1")).renderTeacherPhotoReview(content);
+      else await renderTeachers(content);
     } catch (error) {
       console.error("تعذر تحميل بيانات المعلمين", error);
       content.innerHTML = '<div class="card"><div class="empty" role="alert">تعذر تحميل البيانات من الخادم.<br><button class="btn btn-primary" id="teachers-retry" style="margin-top:12px;">إعادة المحاولة</button></div></div>';
-      content.querySelector("#teachers-retry")?.addEventListener("click", load);
+      content.querySelector("#teachers-retry")?.addEventListener("click", () => show(tab));
     }
   };
-  await load();
+  container.querySelectorAll(".tab").forEach((button) => button.addEventListener("click", () => show(button.dataset.tab)));
+  await show(options.tab === "photos" ? "photos" : "list");
 }
 
 // الشاشة نفسها تخدم أربعة عناصر بالقائمة (section): الاستمارات، الفعاليات،
