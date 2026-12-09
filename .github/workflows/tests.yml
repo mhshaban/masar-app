@@ -37,7 +37,7 @@ jobs:
       - name: Prepare static application
         run: |
           mkdir -p _site/scripts
-          cp index.html manifest.webmanifest offline.html sw.js _site/
+          cp index.html teacher-photo.html manifest.webmanifest offline.html sw.js _site/
           cp -R icons _site/icons
           cp -R src _site/src
           cp -R scripts/lib _site/scripts/lib
