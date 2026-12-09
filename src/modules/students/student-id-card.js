@@ -41,6 +41,9 @@ export function studentCardData(student = {}) {
     block,
     area: clean(student.area) || areaForBlock(block),
     transport: transport ? (TRANSPORT_LABELS[transport] || transport) : "مواصلات خاصة",
+    // للطالب ملاحظة في الإرشاد الاجتماعي: يتحول الشريط السفلي للكحلي كعلامة
+    // للمعلمين فقط، دون كتابة الملاحظة نفسها على البطاقة.
+    socialFlag: Boolean(clean(student.socialGuidance)),
   };
 }
 
@@ -73,7 +76,7 @@ export function studentCardMarkup(student, photoUrl = "") {
       ${cell("المنطقة", area)}${cell("المواصلات", esc(d.transport))}
     </div>
   </div>
-  <div class="sidc-foot"></div>
+  <div class="sidc-foot${d.socialFlag ? " sidc-flag" : ""}"></div>
 </section>`;
 }
 
@@ -115,6 +118,7 @@ export const STUDENT_CARD_CSS = `
   .sidc-cell b small { font-family: "TheSans", "Cairo", sans-serif; font-weight: 400; color: #666; font-size: .9em; }
   .sidc-num b { letter-spacing: .4pt; }
   .sidc-foot { height: 3.2mm; flex: none; background: var(--c1); border-top: .7mm solid #c9a24d; }
+  .sidc-foot.sidc-flag { background: #1b2d50; }
   @media screen { body { background: #d9dce3; display: flex; flex-wrap: wrap; gap: 6mm; padding: 6mm; } .sidc-card { border-radius: 3mm; box-shadow: 0 2px 10px rgba(0,0,0,.25); } }
   @media print { body { display: block; padding: 0; } .sidc-card { border-radius: 0; box-shadow: none; } }
 `;
