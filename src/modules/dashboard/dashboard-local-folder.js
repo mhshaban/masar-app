@@ -107,6 +107,23 @@ export async function getMasarFolderHandle({ prompt = false } = {}) {
   return permission === "granted" ? handle : null;
 }
 
+// صلاحية كتابة على نفس مجلد مسار المحفوظ (لحفظ صور الطلبة المعتمدة مباشرة
+// في «صور الطلاب»). المجلد اختير بصلاحية قراءة، والمتصفح يسمح برفعها لكتابة
+// بطلب جديد داخل نقرة من المستخدم. prompt=false يرجّع المجلد فقط لو الكتابة
+// مسموحة أصلًا بدون أي نافذة.
+export async function getMasarFolderWriteHandle({ prompt = false } = {}) {
+  if (!folderAccessSupported()) return null;
+  let handle = await getHandle();
+  if (!handle && prompt) {
+    handle = await window.showDirectoryPicker({ mode: "readwrite", id: "masar-onedrive" });
+    await saveHandle(handle);
+  }
+  if (!handle) return null;
+  let permission = await handle.queryPermission({ mode: "readwrite" });
+  if (permission !== "granted" && prompt) permission = await handle.requestPermission({ mode: "readwrite" });
+  return permission === "granted" ? handle : null;
+}
+
 // نفس أوزان الأولوية المستخدمة بلقطة الرئيسية (SQL) وبواجهتها — يبقيان
 // هنا لأن priorityLabel/priorityLevel بواجهة الرئيسية يستخدمانهما محليًا
 // لتصنيف شارة كل طالب، بمعزل عن مصدر البيانات (حي أو مسار التوافق).
