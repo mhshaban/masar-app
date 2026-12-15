@@ -668,12 +668,18 @@ export async function mountStudentsView(container, { onGoto, studentId } = {}) {
   container.innerHTML = `
     <div class="topbar">
       <div><h1>سجل الطلبة</h1></div>
+      <div class="forms-actions"><button class="btn btn-ghost" id="students-photo-requests" type="button" title="رابط يرفع منه الطلبة بلا صورة صورهم، واعتمادها">جمع صور الطلبة</button></div>
     </div>
     <div class="grid g4" style="margin-bottom:16px;" id="students-stats"></div>
     <div id="students-filters"></div>
     <div id="students-rating-chips" style="margin-bottom:16px;"></div>
     <div id="students-results"></div>
   `;
+
+  container.querySelector("#students-photo-requests").addEventListener("click", async () => {
+    const { renderStudentPhotoReview } = await import("./student-photo-review.js?v=2026-12-15-student-photos-1");
+    await renderStudentPhotoReview(container, { onBack: () => mountStudentsView(container, { onGoto }) });
+  });
 
   const { stats, options } = await getRosterMeta();
   const byLevelTrack = await getLevelTrackBreakdown();
