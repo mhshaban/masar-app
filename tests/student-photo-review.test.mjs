@@ -39,3 +39,11 @@ test("filters by status and search", () => {
   assert.deepEqual(filterStudentPhotoRows(rows, "all", "3/1").map((r) => r.id), ["20244004", "20244005"]);
   assert.deepEqual(filterStudentPhotoRows(rows, "all", "20264001").map((r) => r.id), ["20264001"]);
 });
+
+test("photos dir: uses the saved folder itself when it is «صور الطلاب», else its subfolder", async () => {
+  const { photosDirFrom, LOCAL_PHOTOS_DIR } = await import("../src/modules/students/student-photo-review.js");
+  const sub = { name: LOCAL_PHOTOS_DIR };
+  const masar = { name: "masar", getDirectoryHandle: async (name, opts) => { assert.equal(name, LOCAL_PHOTOS_DIR); assert.equal(opts.create, true); return sub; } };
+  assert.equal(await photosDirFrom(masar), sub);
+  assert.equal(await photosDirFrom(sub), sub);
+});

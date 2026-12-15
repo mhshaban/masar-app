@@ -677,7 +677,7 @@ export async function mountStudentsView(container, { onGoto, studentId } = {}) {
   `;
 
   container.querySelector("#students-photo-requests").addEventListener("click", async () => {
-    const { renderStudentPhotoReview } = await import("./student-photo-review.js?v=2026-12-15-student-photos-1");
+    const { renderStudentPhotoReview } = await import("./student-photo-review.js?v=2026-12-15-photo-folder-1");
     await renderStudentPhotoReview(container, { onBack: () => mountStudentsView(container, { onGoto }) });
   });
 

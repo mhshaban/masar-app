@@ -15,11 +15,13 @@ import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polis
 import { logAuditEvent } from "../audit/audit-service.js?v=2026-09-04-audit-1";
 import { buildStoredZip } from "../forms/teacher-photo-review.js?v=2026-12-09-teacher-photos-4";
 import { resetCloudStudentPhotoCache } from "./student-photo-cloud.js?v=2026-11-16-cloud-photos-1";
+import { getMasarFolderWriteHandle, getMasarFolderName, folderAccessSupported } from "../dashboard/dashboard-local-folder.js?v=2026-12-15-photo-folder-1";
 
 const UPLOADS = "student-photo-uploads";
 const PHOTOS = "student-photos";
 const RESPONSES = "studentPhotoResponses";
 export const STUDENT_PHOTO_PAGE = "student-photo.html";
+export const LOCAL_PHOTOS_DIR = "صور الطلاب";
 
 export const STUDENT_PHOTO_STATUS = {
   requested: { label: "لم يرفع بعد", tone: "muted" },
@@ -88,6 +90,33 @@ async function uploadApproved(studentId, blob) {
   if (!res.ok) throw new Error("تعذّر حفظ الصورة المعتمدة.");
 }
 
+// ---------------- مجلد «صور الطلاب» على الجهاز ----------------
+// مجلد مسار المحفوظ (نفس اللي يقرأ منه التطبيق صور الطلبة)؛ الصورة تُكتب في
+// «صور الطلاب/<الرقم الأكاديمي>.jpg» وتستبدل أي صورة قديمة بنفس الاسم. لو
+// المجلد المحفوظ هو «صور الطلاب» نفسه تُكتب فيه مباشرة.
+export async function photosDirFrom(root) {
+  if (root.name === LOCAL_PHOTOS_DIR) return root;
+  return root.getDirectoryHandle(LOCAL_PHOTOS_DIR, { create: true });
+}
+
+async function writeToFolder(dir, studentId, blob) {
+  const file = await dir.getFileHandle(`${studentId}.jpg`, { create: true });
+  const writable = await file.createWritable();
+  await writable.write(blob);
+  await writable.close();
+}
+
+// prompt=true فقط داخل نقرة (اعتماد/ربط) — المتصفح يمنع طلب الصلاحية بدونها.
+async function photosFolder(prompt) {
+  if (!folderAccessSupported()) return null;
+  try {
+    const root = await getMasarFolderWriteHandle({ prompt });
+    return root ? await photosDirFrom(root) : null;
+  } catch {
+    return null;
+  }
+}
+
 const thumbCache = new Map();
 function thumbUrl(bucket, path) {
   const key = `${bucket}/${path}`;
@@ -124,7 +153,8 @@ export async function renderStudentPhotoReview(root, { onBack } = {}) {
     <div class="topbar"><div><h1>جمع صور الطلبة</h1><div class="sub">الطالب يدخل برقمه الأكاديمي ورقمه الشخصي ويرفع صورته، فتظهر هنا للاعتماد. الصورة المعتمدة تظهر مباشرة في ملف الطالب وبطاقته.</div></div>
       <div class="forms-actions">${onBack ? '<button class="btn btn-ghost" id="sp-back" type="button">رجوع لسجل الطلبة</button>' : ""}</div></div>
     <div class="card" style="margin-bottom:16px;"><div class="forms-toolbar"><div><h2>رابط الطلبة</h2><div class="hint" dir="ltr" style="text-align:right;">${esc(pageUrl)}</div></div>
-      <div class="forms-actions"><button class="btn btn-ghost" id="sp-copy" type="button">نسخ الرابط</button><button class="btn btn-ghost" id="sp-copy-msg" type="button">نسخ رسالة للطلبة</button><button class="btn btn-ghost" id="sp-open" type="button">فتح الصفحة</button><button class="btn btn-primary" id="sp-zip" type="button"></button></div></div></div>
+      <div class="forms-actions"><button class="btn btn-ghost" id="sp-copy" type="button">نسخ الرابط</button><button class="btn btn-ghost" id="sp-copy-msg" type="button">نسخ رسالة للطلبة</button><button class="btn btn-ghost" id="sp-open" type="button">فتح الصفحة</button><button class="btn btn-primary" id="sp-save" type="button"></button><button class="link-btn" id="sp-zip" type="button"></button></div></div>
+      <div class="hint" id="sp-folder" style="margin-top:8px;"></div></div>
     <div class="grid g4" style="margin-bottom:16px;" id="sp-cards"></div>
     <div class="card"><div class="forms-toolbar"><div class="search"><input id="sp-search" type="search" placeholder="بحث بالاسم أو الشعبة أو الرقم..."></div><div class="hint" id="sp-count"></div></div><div id="sp-table"></div></div>`;
 
@@ -177,13 +207,26 @@ export async function renderStudentPhotoReview(root, { onBack } = {}) {
     if (!row?.response?.pendingPath) return;
     btn.disabled = true;
     try {
-      await uploadApproved(row.id, await fetchBlob(UPLOADS, row.response.pendingPath));
+      // نطلب صلاحية الكتابة أولًا قبل أي انتظار للشبكة، لأن المتصفح يسمح
+      // بنافذة الصلاحية فقط بعد النقرة مباشرة.
+      const dirPromise = photosFolder(true);
+      const blob = await fetchBlob(UPLOADS, row.response.pendingPath);
+      await uploadApproved(row.id, blob);
       const profile = getCurrentProfile();
-      await save(RESPONSES, { ...row.response, id: row.id, status: "approved", approvedAt: new Date().toISOString(), approvedBy: profile?.full_name || profile?.name || "" });
+      const approvedAt = new Date().toISOString();
+      const record = { ...row.response, id: row.id, status: "approved", approvedAt, approvedBy: profile?.full_name || profile?.name || "" };
+      // حفظ مباشر في «صور الطلاب» — النقرة نفسها تسمح بطلب صلاحية الكتابة.
+      const dir = await dirPromise;
+      let saved = false;
+      if (dir) {
+        try { await writeToFolder(dir, row.id, blob); saved = true; } catch { saved = false; }
+      }
+      if (saved) { const at = new Date(Date.now() + 1000).toISOString(); record.savedToFolderAt = at; record.downloadedAt = at; }
+      await save(RESPONSES, record);
       thumbCache.delete(`${PHOTOS}/${row.id}/avatar.webp`);
       resetCloudStudentPhotoCache();
       await logAuditEvent("approve_student_photo", { tableName: RESPONSES, recordId: row.id });
-      notify(`تم اعتماد صورة ${row.name}`);
+      notify(saved ? `تم اعتماد صورة ${row.name} وحفظها في «${LOCAL_PHOTOS_DIR}»` : `تم اعتماد صورة ${row.name} — لم تُحفظ في المجلد، استخدم «حفظ المعتمدة في المجلد»`);
       await refresh();
     } catch (error) {
       btn.disabled = false;
@@ -222,12 +265,50 @@ export async function renderStudentPhotoReview(root, { onBack } = {}) {
   ));
 
   const zipBtn = root.querySelector("#sp-zip");
+  const saveBtn = root.querySelector("#sp-save");
+  const folderHint = root.querySelector("#sp-folder");
   const renderZipButton = () => {
     const n = state.data.counts.newApproved;
-    zipBtn.textContent = `تنزيل المعتمدة الجديدة (${n})`;
+    zipBtn.textContent = `أو تنزيلها ZIP (${n})`;
     zipBtn.disabled = !n;
-    zipBtn.title = "صور بأسماء الرقم الأكاديمي — انسخها لمجلد «صور الطلاب» داخل مجلد مسار";
+    zipBtn.title = "صور بأسماء الرقم الأكاديمي — انسخها يدويًا لمجلد «صور الطلاب» داخل مجلد مسار";
+    saveBtn.textContent = `حفظ المعتمدة في المجلد (${n})`;
+    saveBtn.disabled = !n || !folderAccessSupported();
+    saveBtn.title = `يحفظ الصور المعتمدة اللي ما انحفظت بعد في «${LOCAL_PHOTOS_DIR}» داخل مجلد مسار على هذا الجهاز`;
+    void renderFolderHint();
   };
+  async function renderFolderHint() {
+    if (!folderAccessSupported()) { folderHint.textContent = "الحفظ المباشر في مجلد الصور يحتاج Chrome أو Edge على الكمبيوتر — استخدم التنزيل ZIP."; return; }
+    const name = await getMasarFolderName().catch(() => null);
+    const ready = !!(await photosFolder(false));
+    folderHint.textContent = ready
+      ? `✅ الاعتماد يحفظ الصورة مباشرة في «${name}/${LOCAL_PHOTOS_DIR}» على هذا الجهاز.`
+      : name
+        ? `عند أول اعتماد يطلب المتصفح إذن الكتابة على مجلد «${name}» — وافق عليه لتنحفظ الصور مباشرة في «${LOCAL_PHOTOS_DIR}».`
+        : "عند أول اعتماد يطلب المتصفح اختيار مجلد مسار (المجلد اللي فيه «صور الطلاب») — بعدها تنحفظ كل صورة تعتمدها فيه مباشرة.";
+  }
+  saveBtn.addEventListener("click", async () => {
+    const rows = state.data.rows.filter((r) => isNewApprovedStudent(r.response));
+    if (!rows.length) return notify("لا توجد صور معتمدة غير محفوظة");
+    const dir = await photosFolder(true);
+    if (!dir) { renderZipButton(); return notify("ما انسمح بالكتابة على المجلد — استخدم التنزيل ZIP"); }
+    saveBtn.disabled = true;
+    let count = 0;
+    try {
+      for (const r of rows) {
+        saveBtn.textContent = `جارٍ الحفظ ${count + 1}/${rows.length}…`;
+        try {
+          await writeToFolder(dir, r.id, await fetchBlob(PHOTOS, `${r.id}/avatar.webp`));
+          const at = new Date().toISOString();
+          await save(RESPONSES, { ...r.response, id: r.id, savedToFolderAt: at, downloadedAt: at });
+          count++;
+        } catch { /* تبقى «غير محفوظة» للمرة القادمة */ }
+      }
+      notify(count ? `تم حفظ ${count} صورة في «${LOCAL_PHOTOS_DIR}»` : "تعذّر حفظ الصور");
+    } finally {
+      await refresh();
+    }
+  });
   zipBtn.addEventListener("click", async () => {
     const rows = state.data.rows.filter((r) => isNewApprovedStudent(r.response));
     if (!rows.length) return notify("لا توجد صور معتمدة جديدة");
