@@ -6,7 +6,7 @@
 // الصورة المعتمدة، وpending/<الرقم الشخصي>-<وقت>.jpg الصور المرسلة. الردود
 // بجدول teacherPhotoResponses (id = id المعلم بجدول schoolTeachers).
 import { SB_URL, SB_KEY, getAccessToken } from "../../services/supabase-config.js";
-import { list as listAll, save } from "../../services/cloud-runtime.js?v=2026-08-31-egress-1";
+import { list as listAll, get as getRecord, save } from "../../services/cloud-runtime.js?v=2026-08-31-egress-1";
 import { getCurrentProfile } from "../../services/auth-service.js?v=2026-09-04-form-actor-1";
 import { listTeachers } from "./forms-service.js?v=2026-09-08-form-fields-1";
 import { notify, confirmDialog } from "../shared/ui-states.js?v=2026-09-06-polish-1";
@@ -46,6 +46,29 @@ export function isNewApproved(response) {
   return !response.downloadedAt || response.downloadedAt < response.approvedAt;
 }
 
+export const hasPendingInfo = (response) => response?.infoRequest?.status === "pending";
+
+// البطاقة تحتاج إعادة إصدار إذا تغيّرت صورتها أو بياناتها بعد آخر إصدار من
+// هذه الشاشة. الصور المعتمدة قبل وجود cardChangedAt: تُحسب إن لم تُنزَّل بعد.
+export function cardChangedAt(response) {
+  return response?.cardChangedAt || (isNewApproved(response) ? response.approvedAt : "") || "";
+}
+export function needsCardReissue(response) {
+  const changed = cardChangedAt(response);
+  return !!changed && (!response.cardPrintedAt || response.cardPrintedAt < changed);
+}
+
+// المسمى/القسم الإنجليزي للبطاقة: نفس ما يستخدمه بقية المعلمين بالقيمة العربية نفسها.
+export function englishFor(teachers, field, value) {
+  const enField = field === "department" ? "departmentEn" : "jobTitleEn";
+  const counts = new Map();
+  for (const t of teachers) {
+    if (String(t[field] || "").trim() !== value || !t[enField]) continue;
+    counts.set(t[enField], (counts.get(t[enField]) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || "";
+}
+
 export function buildPhotoRows(teachers, responses, currentNames) {
   const byId = new Map(responses.map((r) => [String(r.id), r]));
   const rows = teachers.map((teacher) => {
@@ -58,10 +81,12 @@ export function buildPhotoRows(teachers, responses, currentNames) {
       when: response?.approvedAt || response?.rejectedAt || response?.submittedAt || response?.confirmedAt || "",
     };
   });
-  const counts = { all: rows.length, none: 0, confirmed: 0, pending: 0, approved: 0, rejected: 0, nophoto: 0, newApproved: 0 };
+  const counts = { all: rows.length, none: 0, confirmed: 0, pending: 0, approved: 0, rejected: 0, nophoto: 0, newApproved: 0, info: 0, reissue: 0 };
   for (const row of rows) {
     counts[row.status]++;
     if (row.hasPhoto && isNewApproved(row.response)) counts.newApproved++;
+    if (hasPendingInfo(row.response)) counts.info++;
+    if (needsCardReissue(row.response)) counts.reissue++;
     if (!row.hasPhoto && row.status !== "pending") counts.nophoto++;
   }
   return { rows, counts };
@@ -71,6 +96,8 @@ export function filterPhotoRows(rows, filter, query) {
   const q = String(query || "").trim().toLowerCase();
   return rows.filter((row) => {
     if (filter === "nophoto") { if (row.hasPhoto || row.status === "pending") return false; }
+    else if (filter === "info") { if (!hasPendingInfo(row.response)) return false; }
+    else if (filter === "reissue") { if (!needsCardReissue(row.response)) return false; }
     else if (filter && filter !== "all" && row.status !== filter) return false;
     return !q || `${row.name} ${row.department} ${row.jobTitle} ${row.pn}`.toLowerCase().includes(q);
   });
@@ -100,7 +127,7 @@ async function listCurrentPhotoNames() {
 
 // cache: "no-store": الصورة المعتمدة تُستبدل بنفس الاسم، فبدونه يعرض
 // المتصفح النسخة القديمة المخزّنة عنده (max-age ساعة) بعد الاعتماد.
-async function fetchPhotoBlob(path) {
+export async function fetchPhotoBlob(path) {
   const res = await fetch(`${SB_URL}/storage/v1/object/authenticated/${BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: authHeaders(), cache: "no-store" });
   if (!res.ok) throw new Error("تعذّر تنزيل الصورة.");
   return res.blob();
@@ -175,6 +202,7 @@ export function buildStoredZip(files) {
 const FILTERS = [
   ["all", "الكل"], ["none", "لم يرد"], ["confirmed", "أكّد صورته"], ["pending", "بانتظار الاعتماد"],
   ["approved", "معتمدة جديدة"], ["rejected", "مرفوضة"], ["nophoto", "بلا صورة"],
+  ["info", "تصحيح بيانات"], ["reissue", "بطاقات تحتاج إصدار"],
 ];
 const TONE_STYLE = {
   ok: "background:#e5f4ec;color:#1f7a4d;",
@@ -201,8 +229,8 @@ export async function renderTeacherPhotoReview(root) {
 
   root.innerHTML = `
     <div class="card" style="margin-bottom:16px;">
-      <div class="forms-toolbar"><div><h2>صور البطاقات التعريفية</h2><div class="hint">يدخل المعلم برقمه الشخصي ورقم هاتفه المسجّل، فيؤكد صورته أو يرفع صورة جديدة تظهر هنا للاعتماد.</div></div>
-      <div class="forms-actions"><button class="btn btn-ghost" id="tp-copy" type="button">نسخ رابط المعلمين</button><button class="btn btn-ghost" id="tp-open" type="button">فتح الصفحة</button><button class="btn btn-primary" id="tp-zip" type="button"></button><button class="link-btn" id="tp-zip-all" type="button" title="كل الصور الحالية لكل المعلمين">تنزيل كل الصور</button></div></div>
+      <div class="forms-toolbar"><div><h2>صور البطاقات التعريفية</h2><div class="hint">يدخل المعلم برقمه الشخصي ورقم هاتفه المسجّل، فيؤكد صورته وبياناته، أو يرفع صورة جديدة أو يصحّح المسمى والقسم، وتظهر هنا للاعتماد.</div></div>
+      <div class="forms-actions"><button class="btn btn-primary" id="tp-reissue" type="button"></button><button class="btn btn-ghost" id="tp-copy" type="button">نسخ رابط المعلمين</button><button class="btn btn-ghost" id="tp-open" type="button">فتح الصفحة</button><button class="btn btn-ghost" id="tp-zip" type="button"></button><button class="link-btn" id="tp-zip-all" type="button" title="كل الصور الحالية لكل المعلمين">تنزيل كل الصور</button></div></div>
     </div>
     <div class="grid g4" style="margin-bottom:16px;" id="tp-cards"></div>
     <div class="card"><div class="forms-toolbar"><div class="search"><input id="tp-search" type="search" placeholder="بحث بالاسم أو القسم..."></div><div class="hint" id="tp-count"></div></div><div id="tp-table"></div></div>`;
@@ -213,7 +241,7 @@ export async function renderTeacherPhotoReview(root) {
   function renderCards() {
     const c = state.data.counts;
     const replied = c.confirmed + c.pending + c.approved + c.rejected;
-    cards.innerHTML = FILTERS.map(([key, label]) => `<div class="card stat selectable${state.filter === key ? " on" : ""}" data-filter="${key}" role="button" tabindex="0"><div class="label">${esc(label)}</div><div class="value"${key === "pending" && c.pending ? ' style="color:#b07a00;"' : ""}>${key === "all" ? c.all : c[key]}</div>${key === "all" ? `<div class="delta">ردّ ${replied} من ${c.all}</div>` : ""}</div>`).join("");
+    cards.innerHTML = FILTERS.map(([key, label]) => `<div class="card stat selectable${state.filter === key ? " on" : ""}" data-filter="${key}" role="button" tabindex="0"><div class="label">${esc(label)}</div><div class="value"${(key === "pending" || key === "info" || key === "reissue") && c[key] ? ' style="color:#b07a00;"' : ""}>${key === "all" ? c.all : c[key]}</div>${key === "all" ? `<div class="delta">ردّ ${replied} من ${c.all}</div>` : ""}</div>`).join("");
     cards.querySelectorAll("[data-filter]").forEach((card) => {
       const pick = () => { state.filter = card.dataset.filter; renderCards(); renderTable(); };
       card.addEventListener("click", pick);
@@ -235,11 +263,18 @@ export async function renderTeacherPhotoReview(root) {
       const actions = pendingPath && reviewer
         ? `<div class="forms-actions"><button class="btn btn-primary" data-approve="${esc(row.id)}" type="button">اعتماد الجديدة</button><button class="link-btn forms-danger" data-reject="${esc(row.id)}" type="button">رفض</button></div>`
         : "";
-      return `<tr><td>${photos}</td><td><strong>${esc(row.name)}</strong><div class="hint">${esc([row.jobTitle, row.department].filter(Boolean).join(" · ")) || "—"}</div></td><td><span style="display:inline-block;padding:3px 10px;border-radius:100px;font-size:12px;font-weight:700;${TONE_STYLE[tone]}">${esc(PHOTO_STATUS[row.status].label)}</span>${row.when ? `<div class="hint">${esc(fmtDate(row.when))}</div>` : ""}</td><td>${actions}</td></tr>`;
+      const req = row.response?.infoRequest;
+      const infoBlock = hasPendingInfo(row.response)
+        ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:#fff4dc;font-size:12.5px;line-height:1.8;"><strong>طلب تصحيح البيانات</strong>${req.jobTitle !== (row.jobTitle || "") ? `<div>المسمى: ${esc(row.jobTitle || "—")} ← <strong>${esc(req.jobTitle)}</strong></div>` : ""}${req.department !== (row.department || "") ? `<div>القسم: ${esc(row.department || "—")} ← <strong>${esc(req.department)}</strong></div>` : ""}${reviewer ? `<div class="forms-actions" style="margin-top:6px;"><button class="btn btn-primary" data-approve-info="${esc(row.id)}" type="button">اعتماد التصحيح</button><button class="link-btn forms-danger" data-reject-info="${esc(row.id)}" type="button">رفض</button></div>` : ""}</div>`
+        : "";
+      const reissueTag = needsCardReissue(row.response) ? '<div><span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:100px;font-size:11.5px;font-weight:700;background:#e8edf6;color:var(--brand);">تحتاج إعادة إصدار</span></div>' : "";
+      return `<tr><td>${photos}</td><td><strong>${esc(row.name)}</strong><div class="hint">${esc([row.jobTitle, row.department].filter(Boolean).join(" · ")) || "—"}</div>${infoBlock}</td><td><span style="display:inline-block;padding:3px 10px;border-radius:100px;font-size:12px;font-weight:700;${TONE_STYLE[tone]}">${esc(PHOTO_STATUS[row.status].label)}</span>${row.when ? `<div class="hint">${esc(fmtDate(row.when))}</div>` : ""}${reissueTag}</td><td>${actions}</td></tr>`;
     }).join("")}</tbody></table></div>`;
     loadThumbs();
     table.querySelectorAll("[data-approve]").forEach((btn) => btn.addEventListener("click", () => approve(btn.dataset.approve, btn)));
     table.querySelectorAll("[data-reject]").forEach((btn) => btn.addEventListener("click", () => reject(btn.dataset.reject, btn)));
+    table.querySelectorAll("[data-approve-info]").forEach((btn) => btn.addEventListener("click", () => approveInfo(btn.dataset.approveInfo, btn)));
+    table.querySelectorAll("[data-reject-info]").forEach((btn) => btn.addEventListener("click", () => rejectInfo(btn.dataset.rejectInfo, btn)));
   }
 
   // الصور تُنزَّل عند ظهور صفها فقط (٢٠٠+ صورة دفعة وحدة ثقيلة على الجوال).
@@ -262,6 +297,7 @@ export async function renderTeacherPhotoReview(root) {
     renderCards();
     renderTable();
     renderZipButton();
+    renderReissueButton();
   }
 
   async function approve(id, btn) {
@@ -272,7 +308,7 @@ export async function renderTeacherPhotoReview(root) {
       const blob = await fetchPhotoBlob(row.response.pendingPath);
       await uploadCurrentPhoto(row.pn, blob);
       const profile = getCurrentProfile();
-      await save(RESPONSES, { ...row.response, id: row.id, status: "approved", approvedAt: new Date().toISOString(), approvedBy: profile?.full_name || profile?.name || "", previousHadPhoto: row.hasPhoto });
+      await save(RESPONSES, { ...row.response, id: row.id, status: "approved", approvedAt: new Date().toISOString(), cardChangedAt: new Date().toISOString(), approvedBy: profile?.full_name || profile?.name || "", previousHadPhoto: row.hasPhoto });
       forgetPhoto(`current/${row.pn}.jpg`);
       await logAuditEvent("approve_teacher_photo", { tableName: RESPONSES, recordId: row.id });
       notify(`تم اعتماد صورة ${row.name}`);
@@ -280,6 +316,51 @@ export async function renderTeacherPhotoReview(root) {
     } catch (error) {
       btn.disabled = false;
       notify(error.message || "تعذّر اعتماد الصورة");
+    }
+  }
+
+  async function approveInfo(id, btn) {
+    const row = state.data.rows.find((r) => r.id === id);
+    const req = row?.response?.infoRequest;
+    if (!req) return;
+    btn.disabled = true;
+    try {
+      const teacher = await getRecord("schoolTeachers", row.id);
+      if (!teacher) throw new Error("المعلم غير موجود في السجل");
+      const next = { ...teacher, jobTitle: req.jobTitle, department: req.department };
+      if (req.department !== teacher.department) next.departmentEn = englishFor(teachers, "department", req.department) || teacher.departmentEn || "";
+      if (req.jobTitle !== teacher.jobTitle) next.jobTitleEn = englishFor(teachers, "jobTitle", req.jobTitle) || "";
+      delete next.hasPhoto;
+      await save("schoolTeachers", next);
+      const local = teachers.find((t) => String(t.id) === row.id);
+      if (local) Object.assign(local, { jobTitle: next.jobTitle, department: next.department, departmentEn: next.departmentEn, jobTitleEn: next.jobTitleEn });
+      const profile = getCurrentProfile();
+      const now = new Date().toISOString();
+      await save(RESPONSES, { ...row.response, id: row.id, department: next.department, cardChangedAt: now, infoRequest: { ...req, status: "approved", approvedAt: now, approvedBy: profile?.full_name || profile?.name || "" } });
+      await logAuditEvent("approve_teacher_info", { tableName: "schoolTeachers", recordId: row.id });
+      notify(`تم اعتماد تصحيح بيانات ${row.name}`);
+      await refresh();
+    } catch (error) {
+      btn.disabled = false;
+      notify(error.message || "تعذّر اعتماد التصحيح");
+    }
+  }
+
+  async function rejectInfo(id, btn) {
+    const row = state.data.rows.find((r) => r.id === id);
+    const req = row?.response?.infoRequest;
+    if (!req) return;
+    if (!(await confirmDialog(`رفض تصحيح بيانات ${row.name}؟ يبقى المسمى والقسم كما هما في السجل.`))) return;
+    btn.disabled = true;
+    try {
+      const profile = getCurrentProfile();
+      await save(RESPONSES, { ...row.response, id: row.id, infoRequest: { ...req, status: "rejected", rejectedAt: new Date().toISOString(), rejectedBy: profile?.full_name || profile?.name || "" } });
+      await logAuditEvent("reject_teacher_info", { tableName: RESPONSES, recordId: row.id });
+      notify(`تم رفض تصحيح بيانات ${row.name}`);
+      await refresh();
+    } catch (error) {
+      btn.disabled = false;
+      notify(error.message || "تعذّر رفض التصحيح");
     }
   }
 
@@ -313,6 +394,35 @@ export async function renderTeacherPhotoReview(root) {
     zipBtn.disabled = !n;
     zipBtn.title = n ? "الصور التي اعتُمدت ولم تُنزَّل بعد — كل صورة تُنزَّل مرة واحدة" : "لا توجد صور معتمدة جديدة منذ آخر تنزيل";
   };
+
+  const reissueBtn = root.querySelector("#tp-reissue");
+  const renderReissueButton = () => {
+    const n = state.data.counts.reissue;
+    reissueBtn.textContent = `إصدار البطاقات المعدّلة (${n})`;
+    reissueBtn.disabled = !n;
+    reissueBtn.title = n ? "بطاقات المعلمين الذين اعتُمدت لهم صورة أو بيانات جديدة بعد آخر إصدار" : "لا توجد بطاقات معدّلة منذ آخر إصدار";
+  };
+  reissueBtn.addEventListener("click", async () => {
+    const rows = state.data.rows.filter((r) => needsCardReissue(r.response));
+    if (!rows.length) return;
+    const popup = window.open("", "_blank");
+    if (!popup) return notify("اسمح بفتح نافذة الطباعة في المتصفح.");
+    popup.document.body.textContent = "جارٍ تجهيز البطاقات المعدّلة…";
+    reissueBtn.disabled = true;
+    try {
+      const ids = new Set(rows.map((r) => r.id));
+      const fresh = (await listTeachers()).filter((t) => ids.has(String(t.id)));
+      const { issueTeacherCards } = await import("./forms-ui.js?v=2026-12-17-teacher-info-1");
+      await issueTeacherCards(fresh, popup);
+      const now = new Date().toISOString();
+      for (const r of rows) await save(RESPONSES, { ...r.response, id: r.id, cardPrintedAt: now });
+      await refresh();
+    } catch (error) {
+      if (!popup.closed) popup.close();
+      notify(error.message || "تعذّر إصدار البطاقات");
+      renderReissueButton();
+    }
+  });
 
   async function downloadZip(rows, btn, fileLabel) {
     btn.disabled = true;
@@ -370,4 +480,5 @@ export async function renderTeacherPhotoReview(root) {
   renderCards();
   renderTable();
   renderZipButton();
+  renderReissueButton();
 }

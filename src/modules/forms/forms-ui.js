@@ -444,16 +444,21 @@ async function showTeacherPhotoStatus(root, connected, reload) {
   });
 }
 
-async function issueTeacherCards(teachers, popup = null) {
+export async function issueTeacherCards(teachers, popup = null) {
   const target = popup || window.open("", "_blank");
   if (!target) { notify("اسمح بفتح نافذة الطباعة في المتصفح."); return; }
   if (!popup) target.document.body.textContent = "جارٍ تجهيز البطاقة…";
   const local = await findTeacherPhotos(teachers, { prompt: false, refresh: false }).catch(() => ({ matches: new Map() }));
+  // الصورة المعتمدة في التخزين السحابي (teacher-photos/current/<الرقم>.jpg) أولًا،
+  // لأنها تشمل الصور التي رفعها المعلمون واعتمدها القسم، ثم مجلد الجهاز ثم الصورة القديمة.
+  const cloud = await import("./teacher-photo-review.js?v=2026-12-17-teacher-info-1").catch(() => null);
   const entries = [];
   let missing = 0;
   for (const teacher of teachers) {
     let photoUrl = "";
-    try {
+    const pn = cloud?.normalizePersonalNo(teacher.personalNo);
+    try { if (pn) photoUrl = await shrinkPhoto(await cloud.fetchPhotoBlob(`current/${pn}.jpg`)); } catch { /* لا توجد صورة سحابية */ }
+    if (!photoUrl) try {
       const match = local.matches?.get(String(teacher.id));
       if (match) photoUrl = await shrinkPhoto(await match.handle.getFile());
     } catch { /* الصورة السحابية بديل */ }
@@ -954,7 +959,7 @@ export async function mountTeachersView(container, options = {}) {
     container.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
     content.innerHTML = '<div class="empty" role="status">جارٍ تحميل البيانات…</div>';
     try {
-      if (tab === "photos") await (await import("./teacher-photo-review.js?v=2026-12-09-teacher-photos-4")).renderTeacherPhotoReview(content);
+      if (tab === "photos") await (await import("./teacher-photo-review.js?v=2026-12-17-teacher-info-1")).renderTeacherPhotoReview(content);
       else await renderTeachers(content);
     } catch (error) {
       console.error("تعذر تحميل بيانات المعلمين", error);
