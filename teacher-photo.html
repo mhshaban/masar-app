@@ -66,6 +66,14 @@
   .small-btn{border:1.5px solid var(--line);background:#fff;border-radius:9px;padding:6px 12px;font:700 13px Cairo,Tahoma,sans-serif;color:var(--navy);cursor:pointer}
   .center{text-align:center}
   .done-icon{width:64px;height:64px;border-radius:50%;background:var(--ok-soft);color:var(--ok);display:grid;place-items:center;margin:4px auto 10px;font-size:34px}
+  .info-box{margin:14px 0 0;border:1px solid var(--line);border-radius:12px;padding:10px 14px;text-align:right}
+  .info-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:14px}
+  .info-row + .info-row{border-top:1px dashed var(--line)}
+  .info-row span{color:var(--ink-2)}
+  .info-row b{font-weight:800}
+  .link{background:none;border:0;color:var(--navy-2);font:700 13.5px Cairo,Tahoma,sans-serif;text-decoration:underline;cursor:pointer;margin-top:8px;padding:4px}
+  select,input.other{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;font:600 15px Cairo,Tahoma,sans-serif;color:var(--ink);background:#fff}
+  .pledge{font-size:12.5px;color:var(--ink-2);background:var(--gold-soft);border-radius:10px;padding:10px 12px;margin-top:14px;line-height:1.8}
   .footer{text-align:center;font-size:12px;color:var(--ink-2);margin-top:18px}
   [hidden]{display:none!important}
   .spinner{width:18px;height:18px;border:2.5px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}
@@ -100,15 +108,21 @@
     <div class="card who">
       <div id="view-photos"></div>
       <div class="name" id="t-name"></div>
-      <div class="meta" id="t-meta"></div>
+      <div class="info-box">
+        <div class="info-row"><span>المسمى الوظيفي</span><b id="t-job"></b></div>
+        <div class="info-row"><span>القسم</span><b id="t-dept"></b></div>
+      </div>
+      <button class="link" id="info-btn" type="button">المسمى أو القسم غير صحيح؟ صحّحه هنا</button>
+      <div class="alert" id="info-box" hidden></div>
       <div class="alert" id="status-box" hidden></div>
     </div>
     <div class="card" id="actions-card">
-      <h2 id="actions-title">هل هذه الصورة صحيحة؟</h2>
-      <p id="actions-sub">إذا كانت الصورة مناسبة للبطاقة اضغط «الصورة صحيحة». وإذا أردت تحديثها ارفع صورة جديدة.</p>
-      <button class="btn btn-ok" id="confirm-btn" type="button">الصورة صحيحة ✅</button>
+      <h2 id="actions-title">هل بيانات بطاقتك صحيحة؟</h2>
+      <p id="actions-sub"></p>
+      <button class="btn btn-ok" id="confirm-btn" type="button">الصورة والبيانات صحيحة ✅</button>
       <button class="btn btn-gold" id="upload-btn" type="button">رفع صورة جديدة</button>
       <div class="alert bad" id="view-error" role="alert" hidden></div>
+      <div class="pledge">يتحمّل المعلم مسؤولية صحة الصورة والبيانات التي يؤكدها أو يرسلها من هذه الصفحة، وتُصدر البطاقة التعريفية بناءً عليها، ولن يُعاد إصدارها مرة أخرى بسبب خطأ فيها.</div>
     </div>
     <div class="card">
       <h2>مواصفات الصورة الجديدة</h2>
@@ -120,6 +134,21 @@
         <li>القص بمقاس 2:3 يتم هنا تلقائيًا بعد اختيار الصورة.</li>
       </ol>
     </div>
+  </section>
+
+  <!-- تصحيح المسمى والقسم -->
+  <section class="card" id="step-info" hidden>
+    <h2>تصحيح المسمى الوظيفي والقسم</h2>
+    <p>اختر المسمى والقسم الصحيحين كما يجب أن يظهرا على بطاقتك. يُراجع القسم التصحيح قبل اعتماده.</p>
+    <label for="f-job">المسمى الوظيفي</label>
+    <select id="f-job"></select>
+    <input class="other" id="f-job-other" type="text" maxlength="80" placeholder="اكتب المسمى الوظيفي" hidden>
+    <label for="f-dept">القسم</label>
+    <select id="f-dept"></select>
+    <div class="pledge">بإرسال التصحيح يُقرّ المعلم بصحة البيانات المرسلة ويتحمّل مسؤوليتها.</div>
+    <div class="alert bad" id="info-error" role="alert" hidden></div>
+    <button class="btn btn-primary" id="info-send" type="button">إرسال التصحيح</button>
+    <button class="btn btn-ghost" id="info-cancel" type="button">إلغاء</button>
   </section>
 
   <!-- 3. القص -->
@@ -154,7 +183,7 @@
   const ANON = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Ind0YnRndWJ5Y25tc3l0Znl0aGhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU5MTc2NjMsImV4cCI6MjEwMTQ5MzY2M30.zSsLmgIJHhzYR3SgV6vu0hDI80VBcP6gWM7zIpUSA9Q";
   const OUT_W = 900, OUT_H = 1350, QUALITY = 0.9;
   const $ = (id) => document.getElementById(id);
-  const steps = ["step-login", "step-view", "step-crop", "step-done"];
+  const steps = ["step-login", "step-view", "step-info", "step-crop", "step-done"];
   let creds = null;
   let info = null;
 
@@ -178,6 +207,8 @@
     bad_image: "تعذّر قراءة الصورة. جرّب صورة أخرى.",
     bad_size: "حجم الصورة غير مناسب. جرّب صورة أوضح.",
     not_jpeg: "صيغة الصورة غير مدعومة. جرّب صورة أخرى.",
+    bad_info: "اختر المسمى الوظيفي والقسم.",
+    no_change: "لم تغيّر شيئًا: المسمى والقسم المختاران هما نفس الحاليين.",
   };
 
   async function call(action, extra = {}) {
@@ -228,7 +259,17 @@
 
   function renderView() {
     $("t-name").textContent = info.name || "";
-    $("t-meta").textContent = [info.jobTitle, info.department].filter(Boolean).join(" · ");
+    $("t-job").textContent = info.jobTitle || "—";
+    $("t-dept").textContent = info.department || "—";
+    const ib = $("info-box");
+    const req = info.infoRequest;
+    ib.hidden = !req;
+    if (req) {
+      const tone = req.status === "approved" ? "ok" : req.status === "rejected" ? "bad" : "warn";
+      const head = req.status === "approved" ? "تم اعتماد تصحيح بياناتك ✅" : req.status === "rejected" ? "لم يُعتمد تصحيح البيانات المرسل. راجع القسم أو أرسل تصحيحًا آخر." : "تصحيح بياناتك قيد المراجعة:";
+      ib.className = `alert ${tone}`;
+      ib.textContent = req.status === "pending" ? `${head} المسمى «${req.jobTitle}»، القسم «${req.department}».` : head;
+    }
     const box = $("status-box");
     box.hidden = true; box.className = "alert";
     const confirmBtn = $("confirm-btn");
@@ -236,8 +277,8 @@
     setError("view-error", "");
     confirmBtn.hidden = false;
     uploadBtn.textContent = "رفع صورة جديدة";
-    $("actions-title").textContent = "هل هذه الصورة صحيحة؟";
-    $("actions-sub").textContent = "إذا كانت الصورة مناسبة للبطاقة اضغط «الصورة صحيحة». وإذا أردت تحديثها ارفع صورة جديدة.";
+    $("actions-title").textContent = "هل بيانات بطاقتك صحيحة؟";
+    $("actions-sub").textContent = "إذا كانت الصورة والمسمى والقسم صحيحة اضغط «الصورة والبيانات صحيحة». لتحديث الصورة ارفع صورة جديدة، ولتصحيح المسمى أو القسم اضغط الرابط تحت بياناتك.";
 
     if (info.status === "pending" && info.pendingUrl) {
       $("view-photos").innerHTML = `<div class="pair"><figure>${photoBox(info.photoUrl, "لا توجد صورة سابقة")}<figcaption>الصورة الحالية</figcaption></figure><figure>${photoBox(info.pendingUrl)}<figcaption>الصورة الجديدة</figcaption></figure></div>`;
@@ -272,8 +313,8 @@
     busy(btn, true, "جارٍ الحفظ...");
     try {
       await call("confirm");
-      info.status = "confirmed";
-      done("شكرًا لك", "تم تأكيد صورتك، وستُستخدم في إصدار بطاقتك التعريفية.");
+      if (info.status !== "approved") info.status = "confirmed";
+      done("شكرًا لك", "تم تأكيد صورتك وبياناتك، وستُستخدم في إصدار بطاقتك التعريفية.");
     } catch (error) {
       setError("view-error", error.message);
     } finally {
@@ -282,6 +323,41 @@
   });
 
   $("upload-btn").addEventListener("click", () => { $("file").value = ""; $("file").click(); });
+
+  // ---------- تصحيح المسمى والقسم ----------
+  const OTHER = "__other__";
+  function fillSelect(sel, values, current, withOther) {
+    const list = [...new Set([...(values || []), current].filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+    sel.innerHTML = `<option value="">— اختر —</option>${list.map((v) => `<option value="${esc(v)}">${esc(v)}</option>`).join("")}${withOther ? `<option value="${OTHER}">أخرى (اكتبها)</option>` : ""}`;
+    sel.value = current || "";
+  }
+  $("info-btn").addEventListener("click", () => {
+    const req = info.infoRequest?.status === "pending" ? info.infoRequest : null;
+    fillSelect($("f-job"), info.options?.jobTitles, req?.jobTitle || info.jobTitle, true);
+    fillSelect($("f-dept"), info.options?.departments, req?.department || info.department, false);
+    $("f-job-other").hidden = true; $("f-job-other").value = "";
+    setError("info-error", "");
+    show("step-info");
+  });
+  $("f-job").addEventListener("change", () => { const o = $("f-job").value === OTHER; $("f-job-other").hidden = !o; if (o) $("f-job-other").focus(); });
+  $("info-cancel").addEventListener("click", () => show("step-view"));
+  $("info-send").addEventListener("click", async () => {
+    const btn = $("info-send");
+    setError("info-error", "");
+    const jobTitle = $("f-job").value === OTHER ? $("f-job-other").value.trim() : $("f-job").value;
+    const department = $("f-dept").value;
+    if (!jobTitle || !department) return setError("info-error", ERRORS.bad_info);
+    busy(btn, true, "جارٍ الإرسال...");
+    try {
+      await call("info", { jobTitle, department });
+      info.infoRequest = { jobTitle, department, status: "pending" };
+      done("وصل التصحيح", "تم استلام تصحيح المسمى والقسم، وسيُعتمد لبطاقتك بعد مراجعته من القسم.");
+    } catch (error) {
+      setError("info-error", error.message);
+    } finally {
+      busy(btn, false);
+    }
+  });
 
   // ---------- 3. القص ----------
   const crop = { src: null, iw: 0, ih: 0, W: 0, H: 0, base: 1, zoom: 1, x: 0, y: 0 };

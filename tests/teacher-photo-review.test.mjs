@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import "./helpers/fake-cloud-backend.mjs";
-import { normalizePersonalNo, buildPhotoRows, filterPhotoRows, buildStoredZip, isNewApproved } from "../src/modules/forms/teacher-photo-review.js";
+import { normalizePersonalNo, buildPhotoRows, filterPhotoRows, buildStoredZip, isNewApproved, needsCardReissue, englishFor, hasPendingInfo } from "../src/modules/forms/teacher-photo-review.js";
 
 const teachers = [
   { id: "teacher-1", name: "أ", personalNo: "٨٥٠١٠١٢٣٤", department: "الرياضيات" },
@@ -56,4 +56,26 @@ test("new approved = approved and not downloaded since approval", () => {
   assert.equal(isNewApproved({ status: "pending" }), false);
   const { counts } = buildPhotoRows(teachers, [{ id: "teacher-1", status: "approved", approvedAt: "2026-12-09T10:00:00Z" }], current);
   assert.equal(counts.newApproved, 1);
+});
+
+test("card reissue: after a photo or info change, until printed", () => {
+  assert.equal(needsCardReissue({ status: "confirmed" }), false);
+  assert.equal(needsCardReissue({ cardChangedAt: "2026-12-17T08:00:00Z" }), true);
+  assert.equal(needsCardReissue({ cardChangedAt: "2026-12-17T08:00:00Z", cardPrintedAt: "2026-12-17T09:00:00Z" }), false);
+  assert.equal(needsCardReissue({ status: "approved", approvedAt: "2026-12-10T10:00:00Z" }), true);
+  assert.equal(needsCardReissue({ status: "approved", approvedAt: "2026-12-09T09:00:00Z", downloadedAt: "2026-12-09T09:31:18Z" }), false);
+});
+
+test("pending info requests are counted and filtered", () => {
+  const { rows, counts } = buildPhotoRows(teachers, [{ id: "teacher-4", infoRequest: { status: "pending", jobTitle: "معلم أول", department: "العلوم" } }], current);
+  assert.equal(counts.info, 1);
+  assert.equal(hasPendingInfo(rows[3].response), true);
+  assert.deepEqual(filterPhotoRows(rows, "info", "").map((r) => r.id), ["teacher-4"]);
+});
+
+test("english department/job comes from other teachers with the same arabic value", () => {
+  const list = [{ department: "العلوم", departmentEn: "SCIENCES" }, { department: "العلوم", departmentEn: "SCIENCES" }, { department: "العلوم", departmentEn: "SCIENCE" }, { jobTitle: "معلم", jobTitleEn: "TEACHER" }];
+  assert.equal(englishFor(list, "department", "العلوم"), "SCIENCES");
+  assert.equal(englishFor(list, "jobTitle", "معلم"), "TEACHER");
+  assert.equal(englishFor(list, "jobTitle", "جديد"), "");
 });
