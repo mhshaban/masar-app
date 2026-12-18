@@ -422,12 +422,12 @@ async function renderDetail(container, id, onBack, onGoto) {
       </div>` : ""}
     </div>
     <div class="tabs" role="tablist" id="sp-tabs">
-      <button class="tab active" type="button" data-sp-tab="overview">الإرشاد والمتابعة</button>
+      <button class="tab active" type="button" data-sp-tab="data">البيانات والجدول</button>
+      <button class="tab" type="button" data-sp-tab="overview">الإرشاد والمتابعة</button>
       <button class="tab" type="button" data-sp-tab="academic">الأكاديمي</button>
-      <button class="tab" type="button" data-sp-tab="data">البيانات والجدول</button>
     </div>
 
-    <div data-sp="data" hidden>
+    <div data-sp="data">
     <div class="grid g2">
       <div class="card">
         <h2>بيانات الاتصال</h2>
@@ -457,7 +457,7 @@ async function renderDetail(container, id, onBack, onGoto) {
 
     </div>
 
-    <div data-sp="overview">
+    <div data-sp="overview" hidden>
     <div class="card">
       <h2>السجلات المرتبطة</h2>
       <div class="grid g2">
@@ -506,7 +506,7 @@ async function renderDetail(container, id, onBack, onGoto) {
 
     </div>
 
-    <div data-sp="data" hidden>
+    <div data-sp="data">
     <div class="card" style="margin-top:16px;">
       <h2>ملاحظات إضافية</h2>
       <div class="tablewrap"><table>
