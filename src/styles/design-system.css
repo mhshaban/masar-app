@@ -960,3 +960,14 @@
 .plan-toolbar .chip-row { margin-bottom: 0; }
 .plan-toolbar input { flex: 0 1 360px; min-width: 200px; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: inherit; font-family: inherit; font-size: 13px; }
 #plan-search-results:not(:empty) { margin-bottom: 14px; }
+
+/* حقول الإدخال والبحث والقوائم المنسدلة بحواف دائرية كاملة (pill) مثل تطبيق CCE.
+   !important لأن أغلب الحقول عبر الشاشات مكتوب لها border-radius داخل style مضمَّن.
+   المربعات النصية (textarea) تبقى بحواف منحنية فقط، والحقول داخل خلايا الجداول لا تتغير. */
+:where(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color],[type=hidden]), select:not([multiple])):not(td *, th *) {
+  border-radius: var(--radius-pill) !important;
+}
+textarea:not(td *, th *) { border-radius: 18px !important; }
+input::file-selector-button { border-radius: var(--radius-pill); }
+.search, .students-filter-count { border-radius: var(--radius-pill) !important; }
+.search { padding-inline: 16px; }
