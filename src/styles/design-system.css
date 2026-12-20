@@ -961,13 +961,23 @@
 .plan-toolbar input { flex: 0 1 360px; min-width: 200px; padding: 9px 12px; border-radius: 9px; border: 1px solid var(--border); background: var(--surface); color: inherit; font-family: inherit; font-size: 13px; }
 #plan-search-results:not(:empty) { margin-bottom: 14px; }
 
-/* حقول الإدخال والبحث والقوائم المنسدلة بحواف دائرية كاملة (pill) مثل تطبيق CCE.
-   !important لأن أغلب الحقول عبر الشاشات مكتوب لها border-radius داخل style مضمَّن.
-   المربعات النصية (textarea) تبقى بحواف منحنية فقط، والحقول داخل خلايا الجداول لا تتغير. */
-:where(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color],[type=hidden]), select:not([multiple])):not(td *, th *) {
+/* حقول الإدخال والبحث والقوائم المنسدلة بحواف دائرية كاملة (pill) مثل تطبيق CCE،
+   داخل الجداول وخارجها (مثل محرر إجراءات الخطة وخانات الإحصائية الشاملة).
+   !important في الحواف لأن أغلب الحقول مكتوب لها border-radius داخل style مضمَّن.
+   المربعات النصية (textarea) حوافها 18px لأن الكبسولة لا تناسب عدة أسطر. */
+:where(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color],[type=hidden]), select:not([multiple])) {
   border-radius: var(--radius-pill) !important;
 }
-textarea:not(td *, th *) { border-radius: 18px !important; }
+textarea { border-radius: 18px !important; }
+/* شكل افتراضي للحقول التي ليس لها تنسيق (كانت تظهر بإطار المتصفح الأسود السميك).
+   :where يجعل أولويتها صفرًا، فأي تنسيق موجود للحقل يبقى هو الغالب. */
+:where(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color],[type=hidden]), select:not([multiple]), textarea) {
+  border: 1px solid var(--border); background-color: var(--surface); color: inherit; font-family: inherit; font-size: 13px; padding: 7px 12px;
+}
 input::file-selector-button { border-radius: var(--radius-pill); }
 .search, .students-filter-count { border-radius: var(--radius-pill) !important; }
 .search { padding-inline: 16px; }
+/* على الهاتف ينزل عدد النتائج تحت خانة البحث، فيصير الغلاف بطاقة بحواف دائرية بدل كبسولة مشوهة. */
+@media (max-width: 640px) {
+  .search:has(.students-filter-count) { border-radius: 20px !important; padding: 10px 12px; }
+}
