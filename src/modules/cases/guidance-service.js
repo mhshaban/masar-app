@@ -82,7 +82,7 @@ export async function getCaseStats() {
 
 // absenceDate: عند تسجيل استلام عذر غياب — تاريخ الغياب نفسه، وتاريخ
 // الجلسة = تاريخ تسليم العذر (يُقارنان بمهلة الأيام الثلاثة).
-export async function addSession(caseId, { date, note, nextStep, absenceDate }) {
+export async function addSession(caseId, { date, note, nextStep, absenceDate, withParent }) {
   if (!note || !note.trim()) throw new Error("ملاحظة الجلسة مطلوبة");
   const sessionDate = date || new Date().toISOString().slice(0, 10);
   if (absenceDate && absenceDate > sessionDate) throw new Error("تاريخ الغياب بعد تاريخ تسليم العذر");
@@ -92,6 +92,7 @@ export async function addSession(caseId, { date, note, nextStep, absenceDate }) 
     note: note.trim(),
     nextStep: nextStep ? nextStep.trim() : null,
     ...(absenceDate ? { absenceDate } : {}),
+    ...(withParent ? { withParent: true } : {}),
   });
 }
 

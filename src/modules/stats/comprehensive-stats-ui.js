@@ -1,8 +1,8 @@
 import { notify, confirmDialog, loadingHtml, errorHtml } from "../shared/ui-states.js?v=2026-09-06-polish-1";
 import {
   SHEETS, GROUPS, LEVELS, loadComprehensiveStats, saveRow, removeRow, saveSettings,
-} from "./comprehensive-stats-service.js?v=2026-12-21-level1-unrated-mid";
-import { exportComprehensiveWorkbook } from "./comprehensive-stats-xlsx.js?v=2026-12-21-level1-unrated-mid";
+} from "./comprehensive-stats-service.js?v=2026-12-21-parent-sessions";
+import { exportComprehensiveWorkbook } from "./comprehensive-stats-xlsx.js?v=2026-12-21-parent-sessions";
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n = (v) => (v == null || v === "" ? "—" : esc(v));
@@ -76,7 +76,7 @@ function supportSettingsHtml(settings, stats, sessionCounts) {
     <p class="hint">العدد الكلي فارغًا = عدد الطلبة في سجل مسار (${esc(stats.header.schoolTotal ?? "—")}).</p>
     <h2 style="margin-top:14px;">الجلسات الإرشادية الفردية والجماعية</h2>
     <div class="tablewrap"><table><thead><tr><th>مجال الإرشاد</th>${LEVELS.map((l) => `<th>${l.label}</th>`).join("")}<th>المجموع</th></tr></thead><tbody>
-      ${rows.map(([type, label]) => `<tr><td>${label}</td>${LEVELS.map((l) => `<td>${numInput(`sessions.${type}.${l.key}`, s[type]?.[l.key], type === "individual" ? sessionCounts[l.key] || "" : "")}</td>`).join("")}<td class="num">${n(stats.sessions[type].total)}</td></tr>`).join("")}
+      ${rows.map(([type, label]) => `<tr><td>${label}</td>${LEVELS.map((l) => `<td>${numInput(`sessions.${type}.${l.key}`, s[type]?.[l.key], type === "individual" ? sessionCounts[l.key] || "" : "")}${type === "parents" && sessionCounts.parents?.[l.key] ? `<div class="hint">+ ${n(sessionCounts.parents[l.key])} جلسة بحضور ولي الأمر</div>` : ""}</td>`).join("")}<td class="num">${n(stats.sessions[type].total)}</td></tr>`).join("")}
       <tr style="font-weight:800;"><td>المجموع</td>${LEVELS.map((l) => `<td class="num">${n(stats.sessions.byLevel[l.key])}</td>`).join("")}<td class="num">${n(stats.sessions.total)}</td></tr>
     </tbody></table></div>
     <p class="hint">المقابلات الفردية تُحسب تلقائيًا من المقابلات الموثقة في مسار حسب مستوى الطالب (الرقم الرمادي)، واكتب رقمًا فقط لتعديلها. الجماعية وأولياء الأمور تُكتب يدويًا.</p>
