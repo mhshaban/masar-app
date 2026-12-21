@@ -21,7 +21,7 @@ import { renderEventFiles } from "./event-file-ui.js?v=2026-12-02-blank-consent-
 import { renderEventApprovals } from "./event-approval-ui.js?v=2026-11-24-two-templates-1";
 import { renderOfficialTask } from "./official-task-ui.js?v=2026-11-22-official-task-3";
 import { renderCertificates } from "./certificates-ui.js?v=2026-12-02-ft-certs-1";
-import { printTeacherCards, shrinkPhoto } from "./teacher-id-card.js?v=2026-12-02-teacher-id-1";
+import { printTeacherCards, shrinkPhoto, splitCardEntries, skippedCardsMessage } from "./teacher-id-card.js?v=2026-12-21-skip-no-photo-1";
 import { renderPledges } from "../discipline/pledge-ui.js?v=2026-11-30-discipline-1";
 import { renderPoliciesReference } from "../discipline/discipline-ui.js?v=2026-11-30-discipline-1";
 
@@ -423,7 +423,7 @@ async function renderDetail(root, id, back, onGoto) {
 const TEACHERS_PAGE_SIZE = 25;
 
 // إصدار بطاقة/بطاقات المعلمين: الصورة من مجلد مسار (باسم الرقم الشخصي) أولًا،
-// ثم الصورة القديمة المحفوظة في السحابة، وإلا يظهر رسم بديل مكان الصورة.
+// ثم الصورة القديمة المحفوظة في السحابة، والمعلم اللي بدون صورة ما تنصدر له بطاقة.
 // صور المعلمين محلية: تحتاج مجلد مسار متصلًا بصلاحية قراءة. الصلاحية تسقط
 // عادة بعد إغلاق المتصفح، والمتصفح لا يسمح بطلبها إلا بنقرة من المستخدم،
 // فنعرض زرًا واضحًا يطلبها.
@@ -451,9 +451,8 @@ export async function issueTeacherCards(teachers, popup = null) {
   const local = await findTeacherPhotos(teachers, { prompt: false, refresh: false }).catch(() => ({ matches: new Map() }));
   // الصورة المعتمدة في التخزين السحابي (teacher-photos/current/<الرقم>.jpg) أولًا،
   // لأنها تشمل الصور التي رفعها المعلمون واعتمدها القسم، ثم مجلد الجهاز ثم الصورة القديمة.
-  const cloud = await import("./teacher-photo-review.js?v=2026-12-17-teacher-info-1").catch(() => null);
+  const cloud = await import("./teacher-photo-review.js?v=2026-12-21-skip-no-photo-1").catch(() => null);
   const entries = [];
-  let missing = 0;
   for (const teacher of teachers) {
     let photoUrl = "";
     const pn = cloud?.normalizePersonalNo(teacher.personalNo);
@@ -462,12 +461,19 @@ export async function issueTeacherCards(teachers, popup = null) {
       const match = local.matches?.get(String(teacher.id));
       if (match) photoUrl = await shrinkPhoto(await match.handle.getFile());
     } catch { /* الصورة السحابية بديل */ }
-    try { if (!photoUrl && teacher.hasPhoto) photoUrl = await getTeacherPhoto(teacher.id); } catch { /* رسم بديل */ }
-    if (!photoUrl) missing++;
+    try { if (!photoUrl && teacher.hasPhoto) photoUrl = await getTeacherPhoto(teacher.id); } catch { /* بدون صورة */ }
     entries.push({ teacher, photoUrl });
   }
-  await printTeacherCards(entries, { popup: target });
-  if (missing) notify(missing === 1 ? "لا توجد صورة لهذا المعلم؛ ظهر رسم بديل مكان الصورة." : `${missing} بطاقة بدون صورة؛ ظهر رسم بديل مكان الصورة.`);
+  // المعلم اللي ما عنده صورة ما تنصدر له بطاقة.
+  const { ready, skipped } = splitCardEntries(entries);
+  if (!ready.length) {
+    if (!target.closed) target.close();
+    notify(skippedCardsMessage(skipped, 0));
+    return { printed: 0, skipped };
+  }
+  await printTeacherCards(ready, { popup: target });
+  if (skipped.length) notify(skippedCardsMessage(skipped, ready.length));
+  return { printed: ready.length, skipped };
 }
 
 async function renderTeachers(root, { query = "", page = 0, editTeacher = null, addOpen = false } = {}) {
@@ -477,7 +483,7 @@ async function renderTeachers(root, { query = "", page = 0, editTeacher = null, 
   const current = editTeacher || {};
   const formOpen = editTeacher || addOpen;
   root.innerHTML = `<div class="card forms-card">${formOpen ? `<h2>${editTeacher ? "تعديل بيانات المعلم" : "إضافة معلم"}</h2><form id="teacher-form" class="forms-grid"><input type="hidden" name="id" value="${esc(current.id || "")}"><input type="hidden" name="createdAt" value="${esc(current.createdAt || "")}">${field("اسم المعلم", "name", "text", true, current.name || "")}${field("الاسم باللغة الإنجليزية", "nameEn", "text", false, current.nameEn || "")}${field("الرقم الشخصي", "personalNo", "text", false, current.personalNo || "")}${field("الرقم الوظيفي", "employeeNo", "text", false, current.employeeNo || "")}${field("المسمى الوظيفي", "jobTitle", "text", false, current.jobTitle || "")}${field("القسم / المادة", "department", "text", false, current.department || "")}${field("رقم التواصل", "phone", "tel", false, current.phone || "")}${field("البريد الإلكتروني", "email", "email", false, current.email || "")}${area("ملاحظات", "notes", false, current.notes || "")}<p class="hint forms-wide">الصور الجديدة تُقرأ من مجلد مسار باسم الرقم الشخصي أو الوظيفي. الصور القديمة محفوظة ولا تتأثر بتعديل البيانات.</p><div class="forms-actions forms-wide"><button class="btn btn-primary">${editTeacher ? "حفظ التعديلات" : "حفظ المعلم"}</button><button class="btn btn-ghost" type="button" id="teacher-edit-cancel">إلغاء</button></div></form>` : `<button class="btn btn-primary" id="teacher-add-open">+ إضافة معلم</button>`}</div>
-    <div class="card"><div class="forms-toolbar"><div><h2>جدول بيانات المعلمين (${total})</h2><div class="hint">الصور من مجلد «صور المعلمين» داخل مجلد مسار على جهازك (اسم الصورة = الرقم الشخصي).</div><div id="teacher-photo-status" class="hint" hidden></div></div><div class="forms-actions"><div class="search"><input id="teacher-search" type="search" value="${esc(query)}" placeholder="بحث بالاسم أو الرقم أو القسم..."></div><button class="btn btn-ghost" id="teacher-cards-all" type="button" ${total ? "" : "disabled"} title="بطاقة لكل معلم في نتائج البحث الحالية">إصدار بطاقات (${total})</button></div></div><div id="teachers-table"></div></div>`;
+    <div class="card"><div class="forms-toolbar"><div><h2>جدول بيانات المعلمين (${total})</h2><div class="hint">الصور من مجلد «صور المعلمين» داخل مجلد مسار على جهازك (اسم الصورة = الرقم الشخصي).</div><div id="teacher-photo-status" class="hint" hidden></div></div><div class="forms-actions"><div class="search"><input id="teacher-search" type="search" value="${esc(query)}" placeholder="بحث بالاسم أو الرقم أو القسم..."></div><button class="btn btn-ghost" id="teacher-cards-all" type="button" ${total ? "" : "disabled"} title="بطاقة لكل معلم عنده صورة في نتائج البحث الحالية (اللي بدون صورة يتم تخطيهم)">إصدار بطاقات (${total})</button></div></div><div id="teachers-table"></div></div>`;
   root.querySelector("#teacher-add-open")?.addEventListener("click", () => renderTeachers(root, { query, page, addOpen: true }));
   root.querySelector("#teacher-edit-cancel")?.addEventListener("click", () => renderTeachers(root, { query, page }));
   root.querySelector("#teacher-form")?.addEventListener("submit", async (event) => {
@@ -959,7 +965,7 @@ export async function mountTeachersView(container, options = {}) {
     container.querySelectorAll(".tab").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
     content.innerHTML = '<div class="empty" role="status">جارٍ تحميل البيانات…</div>';
     try {
-      if (tab === "photos") await (await import("./teacher-photo-review.js?v=2026-12-17-teacher-info-1")).renderTeacherPhotoReview(content);
+      if (tab === "photos") await (await import("./teacher-photo-review.js?v=2026-12-21-skip-no-photo-1")).renderTeacherPhotoReview(content);
       else await renderTeachers(content);
     } catch (error) {
       console.error("تعذر تحميل بيانات المعلمين", error);

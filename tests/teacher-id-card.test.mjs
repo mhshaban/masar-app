@@ -45,3 +45,18 @@ test("المسمى الوظيفي باللغتين مع تصحيح الإملا�
   const html = teacherCardMarkup({ name: "س", jobTitle: "معلم", jobTitleEn: "TEACHER" });
   assert.ok(html.includes("<b>معلم</b>") && html.includes("<span>Teacher</span>"));
 });
+
+test("المعلم اللي بدون صورة يتم تخطيه في التصدير، مع رسالة بالأسماء", async () => {
+  const { splitCardEntries, skippedCardsMessage } = await import("../src/modules/forms/teacher-id-card.js");
+  const { ready, skipped } = splitCardEntries([
+    { teacher: { name: "أحمد" }, photoUrl: "data:image/jpeg;base64,AAA" },
+    { teacher: { name: "سامر  اسماعيل" }, photoUrl: "" },
+    { teacher: { name: "خالد" } },
+  ]);
+  assert.equal(ready.length, 1);
+  assert.deepEqual(skipped, ["سامر اسماعيل", "خالد"]);
+  assert.equal(skippedCardsMessage(skipped, 1), "تم إصدار 1 بطاقة، وتخطي 2 بدون صورة: سامر اسماعيل، خالد.");
+  assert.equal(skippedCardsMessage([], 5), "");
+  assert.ok(skippedCardsMessage(["خالد"], 0).includes("ما انصدرت بطاقة"));
+  assert.ok(skippedCardsMessage(["أ", "ب", "ج", "د", "هـ", "و", "ز"], 10).includes("و2 غيرهم"));
+});
