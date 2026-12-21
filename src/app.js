@@ -19,7 +19,7 @@ const VIEW_LOADERS = {
   grades: async () => (await import("./modules/grades/grades-ui.js?v=2026-12-03-task-1")).mountGradesView,
   cases: async () => (await import("./modules/cases/guidance-ui.js?v=2026-12-01-review-fixes")).mountCasesView,
   support: async () => (await import("./modules/support/support-ui.js?v=2026-12-01-review-fixes")).mountSupportView,
-  stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-12-21-participation-rows")).mountComprehensiveStatsView,
+  stats: async () => (await import("./modules/stats/comprehensive-stats-ui.js?v=2026-12-21-level1-support")).mountComprehensiveStatsView,
   career: async () => (await import("./modules/career/career-ui.js?v=2026-12-01-review-fixes")).mountCareerView,
   fieldTraining: async () => (await import("./modules/field-training/field-training-ui.js?v=2026-12-02-field-training-3")).mountFieldTrainingView,
   promoted: async () => (await import("./modules/promoted/promoted-ui.js?v=2026-09-30-followup-status-1")).mountPromotedView,
