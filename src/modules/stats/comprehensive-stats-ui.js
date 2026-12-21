@@ -1,8 +1,8 @@
 import { notify, confirmDialog, loadingHtml, errorHtml } from "../shared/ui-states.js?v=2026-09-06-polish-1";
 import {
   SHEETS, GROUPS, LEVELS, loadComprehensiveStats, saveRow, removeRow, saveSettings,
-} from "./comprehensive-stats-service.js?v=2026-11-30-comprehensive-stats-1";
-import { exportComprehensiveWorkbook } from "./comprehensive-stats-xlsx.js?v=2026-11-30-comprehensive-stats-1";
+} from "./comprehensive-stats-service.js?v=2026-12-21-participation-rows";
+import { exportComprehensiveWorkbook } from "./comprehensive-stats-xlsx.js?v=2026-12-21-participation-rows";
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n = (v) => (v == null || v === "" ? "—" : esc(v));
@@ -34,7 +34,7 @@ function rowsTable(sheet, rows) {
     <tbody>${rows.map((r, i) => `<tr>
       <td class="num">${i + 1}</td>
       ${showGroup ? `<td>${esc(groupLabel(sheet, r.group))}</td>` : ""}
-      ${fields.map(([key, , type]) => `<td${type === "number" ? ' class="num"' : ""}>${key === "title" ? `<strong>${esc(r.title)}</strong>` : n(r[key])}</td>`).join("")}
+      ${fields.map(([key, , type]) => `<td${type === "number" ? ' class="num"' : ""}>${key === "title" ? `<strong>${esc(r.title)}</strong>` : key === "students" && r.students == null && r.studentsNote ? `<span class="hint">${esc(r.studentsNote)}</span>` : n(r[key])}</td>`).join("")}
       <td>${r.linked ? `<span class="pill pill-teal">إجراء: ${esc(r.projectTitle)}</span>` : '<span class="pill pill-neutral">يدوي</span>'}</td>
       <td><div class="forms-actions"><button class="link-btn" data-edit-row="${esc(r.id)}">تعديل</button><button class="link-btn forms-danger" data-remove-row="${esc(r.id)}">حذف</button></div></td>
     </tr>`).join("")}</tbody></table></div>`;

@@ -4,7 +4,7 @@
 // الصف) وصف أخير يحمل لون خلية الشركة الخضراء. نقرأ أنماط تلك الصفوف ثم
 // نكتب صفوف الطلبة بها ونحذف الصفوف النموذجية.
 import { createZip } from "../grades/zip-writer.js?v=2026-11-20-bulk-send-1";
-import { unzip } from "../stats/comprehensive-stats-xlsx.js?v=2026-11-30-comprehensive-stats-1";
+import { unzip } from "../stats/comprehensive-stats-xlsx.js?v=2026-12-21-participation-rows";
 
 export const TEMPLATE_URL = "src/templates/field-training-distribution.xlsx";
 export const SHEET_PATH = "xl/worksheets/sheet1.xml";
