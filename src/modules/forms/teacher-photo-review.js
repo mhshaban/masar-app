@@ -412,7 +412,7 @@ export async function renderTeacherPhotoReview(root) {
     try {
       const ids = new Set(rows.map((r) => r.id));
       const fresh = (await listTeachers()).filter((t) => ids.has(String(t.id)));
-      const { issueTeacherCards } = await import("./forms-ui.js?v=2026-12-17-teacher-info-1");
+      const { issueTeacherCards } = await import("./forms-ui.js?v=2026-12-21-skip-no-photo-1");
       await issueTeacherCards(fresh, popup);
       const now = new Date().toISOString();
       for (const r of rows) await save(RESPONSES, { ...r.response, id: r.id, cardPrintedAt: now });

@@ -140,6 +140,25 @@ async function waitForAssets(doc) {
   await doc.fonts.ready;
 }
 
+// بطاقات المعلمين اللي ما عندهم صورة ما تنصدر (طلب رئيس القسم ٢٠٢٦-١٢-٢٠):
+// يرجع البطاقات اللي فيها صورة، وأسماء اللي تخطيناهم عشان نبلّغ المستخدم.
+export function splitCardEntries(entries = []) {
+  const ready = [];
+  const skipped = [];
+  for (const entry of entries) {
+    if (entry?.photoUrl) ready.push(entry);
+    else skipped.push(String(entry?.teacher?.name || "").replace(/\s+/g, " ").trim() || "بدون اسم");
+  }
+  return { ready, skipped };
+}
+
+export function skippedCardsMessage(skipped = [], printed = 0) {
+  if (!skipped.length) return "";
+  const names = skipped.slice(0, 5).join("، ") + (skipped.length > 5 ? ` و${skipped.length - 5} غيرهم` : "");
+  if (!printed) return skipped.length === 1 ? `ما في صورة لـ ${names}، فما انصدرت بطاقة.` : `ما في صور لأي معلم من المختارين (${skipped.length})، فما انصدرت بطاقات.`;
+  return `تم إصدار ${printed} بطاقة، وتخطي ${skipped.length} بدون صورة: ${names}.`;
+}
+
 // entries: [{ teacher, photoUrl }]. الصورة data: URL حتى تعمل داخل نافذة الطباعة.
 export async function printTeacherCards(entries, { popup: existing } = {}) {
   const popup = existing || window.open("", "_blank");
