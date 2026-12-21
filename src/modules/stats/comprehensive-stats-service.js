@@ -175,7 +175,8 @@ export function level1SupportCounts(students = []) {
   for (const s of students) {
     if (String(s.level || "").trim() !== "الأول") continue;
     const avg = num(s.prepSchoolResults?.average);
-    if (avg == null) counts.unrated += 1;
+    // بلا معدل إعدادية → متوسطي التحصيل (قرار القسم 2026-12-21).
+    if (avg == null) { counts.unrated += 1; counts.mid += 1; }
     else if (avg >= 90) counts.high += 1;
     else if (avg >= 60) counts.mid += 1;
     else counts.low += 1;

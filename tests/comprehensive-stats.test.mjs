@@ -203,13 +203,13 @@ test("level-1 students are added to support groups by prep-school average", () =
     { id: "4", level: "الأول", prepSchoolResults: null },
     { id: "5", level: "الثاني", prepSchoolResults: { average: 99 } },
   ];
-  assert.deepEqual(level1SupportCounts(students), { low: 0, mid: 2, high: 1, unrated: 1 });
+  assert.deepEqual(level1SupportCounts(students), { low: 0, mid: 3, high: 1, unrated: 1 });
   const stats = buildComprehensiveStats({ rows, entries, students });
   const byId = Object.fromEntries(stats.rows.map((r) => [r.id, r]));
   assert.equal(byId["act-a-low"].students, 32);
-  assert.equal(byId["act-a-mid"].students, 745);
-  assert.equal(byId["act-a-mid"].level1Students, 2);
+  assert.equal(byId["act-a-mid"].students, 746);
+  assert.equal(byId["act-a-mid"].level1Students, 3);
   assert.equal(byId["act-a-high"].students, 59);
-  assert.equal(stats.summary.supportStudents, 32 + 745 + 59);
+  assert.equal(stats.summary.supportStudents, 32 + 746 + 59);
   assert.equal(stats.summary.supportTotal, 3);
 });

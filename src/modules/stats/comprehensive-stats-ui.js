@@ -1,8 +1,8 @@
 import { notify, confirmDialog, loadingHtml, errorHtml } from "../shared/ui-states.js?v=2026-09-06-polish-1";
 import {
   SHEETS, GROUPS, LEVELS, loadComprehensiveStats, saveRow, removeRow, saveSettings,
-} from "./comprehensive-stats-service.js?v=2026-12-21-level1-support";
-import { exportComprehensiveWorkbook } from "./comprehensive-stats-xlsx.js?v=2026-12-21-level1-support";
+} from "./comprehensive-stats-service.js?v=2026-12-21-level1-unrated-mid";
+import { exportComprehensiveWorkbook } from "./comprehensive-stats-xlsx.js?v=2026-12-21-level1-unrated-mid";
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n = (v) => (v == null || v === "" ? "—" : esc(v));
