@@ -1,8 +1,8 @@
 import { notify, confirmDialog, loadingHtml, errorHtml } from "../shared/ui-states.js?v=2026-09-06-polish-1";
 import {
   SHEETS, GROUPS, LEVELS, loadComprehensiveStats, saveRow, removeRow, saveSettings,
-} from "./comprehensive-stats-service.js?v=2026-12-21-participation-rows";
-import { exportComprehensiveWorkbook } from "./comprehensive-stats-xlsx.js?v=2026-12-21-participation-rows";
+} from "./comprehensive-stats-service.js?v=2026-12-21-level1-support";
+import { exportComprehensiveWorkbook } from "./comprehensive-stats-xlsx.js?v=2026-12-21-level1-support";
 
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const n = (v) => (v == null || v === "" ? "—" : esc(v));
@@ -12,11 +12,11 @@ const FIELDS = {
   support: [["title", "مسمى البرنامج", "text"], ["students", "عدد الطلبة المستفيدين", "number"], ["progressed", "حققوا تقدمًا في المعدل التراكمي", "number"]],
   career: [["title", "مسمى الفعالية", "text"], ["students", "عدد الطلبة المستفيدين", "number"], ["parents", "عدد أولياء الأمور المستفيدين", "number"]],
   prep: [["school", "المدرسة المستهدفة / الرافدة", "text"], ["eventType", "نوع فعالية التهيئة (ورشة/محاضرة/زيارة/نشرة)", "text"], ["students", "عدد الطلبة المستفيدين", "number"], ["parents", "عدد أولياء الأمور المستفيدين", "number"], ["date", "التاريخ", "date"]],
-  meetings: [["title", "مسمى اللقاء", "text"], ["meetings", "عدد اللقاءات (فارغ = لقاء واحد)", "number"], ["students", "عدد الطلبة المستفيدين", "number"], ["date", "التاريخ", "date"]],
+  meetings: [["title", "مسمى اللقاء", "text"], ["meetings", "عدد اللقاءات (لقاء لكل شعبة؛ فارغ = لقاء واحد)", "number"], ["students", "عدد الطلبة المستفيدين", "number"], ["date", "التاريخ", "date"]],
   participation: [["title", "مسمى المشاركة", "text"], ["students", "عدد الطلبة المشاركين", "number"], ["winners", "عدد الطلبة الفائزين", "number"], ["placements", "الفوز / المراكز المتحققة", "text"], ["date", "التاريخ", "date"]],
 };
 const HINTS = {
-  support: "برامج الدعم حسب فئة التحصيل. لا تكرر الطالب نفسه في أكثر من فئة.",
+  support: "برامج الدعم حسب فئة التحصيل. لا تكرر الطالب نفسه في أكثر من فئة. طلبة المستوى الأول يُضافون تلقائيًا حسب معدلهم في المرحلة الإعدادية.",
   career: "محاضرات وورش ومسابقات وزيارات ومعارض ونشرات التوجيه المهني.",
   prep: "كل زيارة أو فعالية لمدرسة إعدادية رافدة في صف مستقل.",
   meetings: "لقاءات التوعية بالامتحانات الوطنية والآيلتس ودروس «إمكان».",
@@ -34,7 +34,7 @@ function rowsTable(sheet, rows) {
     <tbody>${rows.map((r, i) => `<tr>
       <td class="num">${i + 1}</td>
       ${showGroup ? `<td>${esc(groupLabel(sheet, r.group))}</td>` : ""}
-      ${fields.map(([key, , type]) => `<td${type === "number" ? ' class="num"' : ""}>${key === "title" ? `<strong>${esc(r.title)}</strong>` : key === "students" && r.students == null && r.studentsNote ? `<span class="hint">${esc(r.studentsNote)}</span>` : n(r[key])}</td>`).join("")}
+      ${fields.map(([key, , type]) => `<td${type === "number" ? ' class="num"' : ""}>${key === "title" ? `<strong>${esc(r.title)}</strong>` : key === "students" && r.students == null && r.studentsNote ? `<span class="hint">${esc(r.studentsNote)}</span>` : key === "students" && r.level1Students ? `${n(r.students)}<div class="hint">منهم ${n(r.level1Students)} من المستوى الأول (حسب معدل الإعدادية)</div>` : n(r[key])}</td>`).join("")}
       <td>${r.linked ? `<span class="pill pill-teal">إجراء: ${esc(r.projectTitle)}</span>` : '<span class="pill pill-neutral">يدوي</span>'}</td>
       <td><div class="forms-actions"><button class="link-btn" data-edit-row="${esc(r.id)}">تعديل</button><button class="link-btn forms-danger" data-remove-row="${esc(r.id)}">حذف</button></div></td>
     </tr>`).join("")}</tbody></table></div>`;
@@ -163,7 +163,7 @@ export async function mountComprehensiveStatsView(container) {
     content.querySelector("#stats-add").addEventListener("click", () => { editing = {}; render({ reload: false }); });
     content.querySelectorAll("[data-edit-row]").forEach((b) => b.addEventListener("click", () => {
       const row = stats.rows.find((r) => r.id === b.dataset.editRow);
-      const raw = { ...row, students: row.linked ? (data.rawRows.get(row.id)?.students ?? "") : row.students };
+      const raw = { ...row, students: row.linked || row.level1Students ? (data.rawRows.get(row.id)?.students ?? "") : row.students };
       editing = raw;
       render({ reload: false });
     }));

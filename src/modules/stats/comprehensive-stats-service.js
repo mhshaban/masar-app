@@ -169,6 +169,20 @@ export function countSessionsByLevel({ sessions = [], cases = [], students = [] 
   return counts;
 }
 
+// تصنيف طلبة المستوى الأول حسب معدل المرحلة الإعدادية (نفس حدود الاستمارة).
+export function level1SupportCounts(students = []) {
+  const counts = { low: 0, mid: 0, high: 0, unrated: 0 };
+  for (const s of students) {
+    if (String(s.level || "").trim() !== "الأول") continue;
+    const avg = num(s.prepSchoolResults?.average);
+    if (avg == null) counts.unrated += 1;
+    else if (avg >= 90) counts.high += 1;
+    else if (avg >= 60) counts.mid += 1;
+    else counts.low += 1;
+  }
+  return counts;
+}
+
 // يبني كل أرقام الاستمارة من المصادر (دالة نقية، تُختبر بلا قاعدة بيانات).
 export function buildComprehensiveStats({ rows = [], settings = {}, entries = [], students = [], sessionCounts = { l1: 0, l2: 0, l3: 0 } }) {
   const entryById = new Map(entries.map((e) => [e.id, e]));
@@ -187,6 +201,7 @@ export function buildComprehensiveStats({ rows = [], settings = {}, entries = []
         title: r.title || entry?.action || "",
         projectTitle: entry?.project_title || "",
         students: r.students ?? actionStudents,
+        studentsAuto: r.students == null,
         linked: !!entry,
       };
     })
@@ -194,6 +209,19 @@ export function buildComprehensiveStats({ rows = [], settings = {}, entries = []
     .sort((a, b) => String(a.date || "").localeCompare(String(b.date || ""))
       || (a.sourceSeq ?? Infinity) - (b.sourceSeq ?? Infinity) || 0
       || String(a.title).localeCompare(String(b.title), "ar"));
+
+  // طلبة المستوى الأول ليس لهم معدل تراكمي بعد، فيُصنَّفون حسب معدل المرحلة
+  // الإعدادية ويُضافون لأول صف في بندهم (دون زيادة عدد البرامج).
+  const level1 = level1SupportCounts(students);
+  for (const { key } of GROUPS.support) {
+    const count = level1[key];
+    if (!count) continue;
+    const list = resolved.filter((r) => r.sheet === "support" && r.group === key);
+    const target = list.find((r) => r.linked && r.studentsAuto) || list[0];
+    if (!target) continue;
+    target.level1Students = count;
+    target.students = (num(target.students) ?? 0) + count;
+  }
 
   const bySheet = (sheet) => resolved.filter((r) => r.sheet === sheet);
   const byGroup = (sheet, group) => resolved.filter((r) => r.sheet === sheet && r.group === group);
@@ -279,7 +307,7 @@ export function buildComprehensiveStats({ rows = [], settings = {}, entries = []
     winners: sum(participation.map((r) => r.winners)),
   };
 
-  return { rows: resolved, bySheet, byGroup, header, sessions, centers, meetings, summary };
+  return { rows: resolved, bySheet, byGroup, header, sessions, centers, meetings, summary, level1 };
 }
 
 export async function loadComprehensiveStats() {

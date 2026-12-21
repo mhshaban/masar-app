@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { bulkPut, clear } from "../src/services/cloud-runtime.js";
 import {
-  buildComprehensiveStats, countSessionsByLevel, saveRow, setActionTag, getActionTag, listRows, parseTag, tagOptions,
+  buildComprehensiveStats, countSessionsByLevel, level1SupportCounts, saveRow, setActionTag, getActionTag, listRows, parseTag, tagOptions,
 } from "../src/modules/stats/comprehensive-stats-service.js";
 import { fillComprehensiveWorkbook, unzip, setCell, buildCellMap, fitRows, insertRowsAfter, participationRange } from "../src/modules/stats/comprehensive-stats-xlsx.js";
 
@@ -183,4 +183,33 @@ test("rows imported from the form keep the form's order; manual rows come after 
   ];
   const stats = buildComprehensiveStats({ rows, entries: [], settings: {}, students: [] });
   assert.deepEqual(stats.bySheet("participation").map((r) => r.id), ["a", "b", "m"]);
+});
+
+test("level-1 students are added to support groups by prep-school average", () => {
+  const entries = [
+    { id: "a-low", action: "خطوة", progress: { participantsCount: 32 } },
+    { id: "a-mid", action: "نحو التفوق", progress: { participantsCount: 743 } },
+    { id: "a-high", action: "نحو القمة", progress: { participantsCount: 58 } },
+  ];
+  const rows = [
+    { id: "act-a-low", sheet: "support", group: "low", actionId: "a-low" },
+    { id: "act-a-mid", sheet: "support", group: "mid", actionId: "a-mid" },
+    { id: "act-a-high", sheet: "support", group: "high", actionId: "a-high" },
+  ];
+  const students = [
+    { id: "1", level: "الأول", prepSchoolResults: { average: 95 } },
+    { id: "2", level: "الأول", prepSchoolResults: { average: 89.9 } },
+    { id: "3", level: "الأول", prepSchoolResults: { average: 75 } },
+    { id: "4", level: "الأول", prepSchoolResults: null },
+    { id: "5", level: "الثاني", prepSchoolResults: { average: 99 } },
+  ];
+  assert.deepEqual(level1SupportCounts(students), { low: 0, mid: 2, high: 1, unrated: 1 });
+  const stats = buildComprehensiveStats({ rows, entries, students });
+  const byId = Object.fromEntries(stats.rows.map((r) => [r.id, r]));
+  assert.equal(byId["act-a-low"].students, 32);
+  assert.equal(byId["act-a-mid"].students, 745);
+  assert.equal(byId["act-a-mid"].level1Students, 2);
+  assert.equal(byId["act-a-high"].students, 59);
+  assert.equal(stats.summary.supportStudents, 32 + 745 + 59);
+  assert.equal(stats.summary.supportTotal, 3);
 });
