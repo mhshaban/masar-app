@@ -6,7 +6,7 @@ import { bulkPut, clear } from "../src/services/cloud-runtime.js";
 import {
   buildComprehensiveStats, countSessionsByLevel, saveRow, setActionTag, getActionTag, listRows, parseTag, tagOptions,
 } from "../src/modules/stats/comprehensive-stats-service.js";
-import { fillComprehensiveWorkbook, unzip, setCell, buildCellMap, fitRows } from "../src/modules/stats/comprehensive-stats-xlsx.js";
+import { fillComprehensiveWorkbook, unzip, setCell, buildCellMap, fitRows, insertRowsAfter, participationRange } from "../src/modules/stats/comprehensive-stats-xlsx.js";
 
 beforeEach(async () => {
   await clear("comprehensiveStats");
@@ -134,4 +134,53 @@ test("an action split over several rows: extra rows get their own ids and the ac
   assert.equal(prep.length, 2);
   assert.ok(prep.every((r) => r.linked));
   assert.equal(stats.summary.prepStudents, 150, "the unnumbered row does not borrow the action's 51");
+});
+
+test("insertRowsAfter adds styled rows, shifts the rows below and extends a range ending at that row", () => {
+  const xml = '<worksheet><dimension ref="A1:F56"/><sheetData><row r="54" ht="21"><c r="A54" s="21"><v>46</v></c><c r="B54" s="23"/></row><row r="55"><c r="E55" s="14"><f>SUM(E9:E54)+E2</f><v>0</v></c></row><row r="56"><c r="A56" s="5"/></row></sheetData><mergeCells count="1"><mergeCell ref="A55:B56"/></mergeCells></worksheet>';
+  const out = insertRowsAfter(xml, 54, 2);
+  assert.match(out, /<dimension ref="A1:F58"\/>/);
+  assert.match(out, /<row r="55" ht="21"><c r="A55" s="21"><v>47<\/v><\/c><c r="B55" s="23"\/><\/row><row r="56" ht="21"><c r="A56" s="21"><v>48<\/v><\/c><c r="B56" s="23"\/><\/row>/);
+  assert.match(out, /<row r="57"><c r="E57" s="14"><f>SUM\(E9:E56\)\+E2<\/f>/);
+  assert.match(out, /<row r="58"><c r="A58" s="5"\/><\/row>/);
+  assert.match(out, /<mergeCell ref="A57:B58"\/>/);
+  assert.equal(insertRowsAfter(xml, 54, 0), xml);
+});
+
+test("more participations than the form's 46 rows each get their own row, with the total below them", async () => {
+  const template = new Uint8Array(await readFile(new URL("../src/templates/comprehensive-stats.xlsx", import.meta.url)));
+  const rows = Array.from({ length: 60 }, (_, i) => ({
+    id: `p${i}`, kind: "row", sheet: "participation", group: i % 5 ? "internal" : "external",
+    title: `مشاركة ${String(i + 1).padStart(2, "0")}`, ...(i === 59 ? { studentsNote: "طلاب المدرسة" } : { students: 2 }),
+  }));
+  const stats = buildComprehensiveStats({ rows, entries: [], settings: {}, students: [] });
+  assert.deepEqual(participationRange(60), [9, 68]);
+  assert.deepEqual(participationRange(10), [9, 54]);
+  const out = await fillComprehensiveWorkbook(template, stats);
+  const files = await unzip(out);
+  const read = (name) => new TextDecoder().decode(files.find((f) => f.name === name).bytes);
+  const part = read("xl/worksheets/sheet6.xml");
+  assert.match(part, /<c r="B68" [^>]*><is><t xml:space="preserve">مشاركة 60/);
+  assert.match(part, /<c r="E68" [^>]*><is><t xml:space="preserve">طلاب المدرسة/, "a text count is written as text");
+  assert.match(part, /<c r="A68" s="21"><v>60<\/v><\/c>/);
+  assert.match(part, /<c r="E69" s="14"><f>SUM\(E9:E68\)<\/f><v>118<\/v><\/c>/);
+  assert.doesNotMatch(part, /<c r="E55" s="14"><f>/);
+  assert.match(part, /<dimension ref="A1:F125"\/>/);
+  assert.equal((part.match(/<row r="69"/g) || []).length, 1);
+  const rowNums = [...part.matchAll(/<row r="(\d+)"/g)].map((m) => Number(m[1]));
+  assert.deepEqual(rowNums, [...rowNums].sort((a, b) => a - b), "rows stay in order");
+  assert.match(read("xl/workbook.xml"), /'حصر المشاركات والجوائز'!\$A\$1:\$F\$72</);
+  assert.ok(!files.some((f) => f.name === "xl/calcChain.xml"));
+  assert.doesNotMatch(read("[Content_Types].xml"), /calcChain/);
+  assert.doesNotMatch(read("xl/_rels/workbook.xml.rels"), /calcChain/);
+});
+
+test("rows imported from the form keep the form's order; manual rows come after them", () => {
+  const rows = [
+    { id: "m", kind: "row", sheet: "participation", group: "internal", title: "أ يدوي" },
+    { id: "b", kind: "row", sheet: "participation", group: "internal", title: "ي ثانية", sourceSeq: 2 },
+    { id: "a", kind: "row", sheet: "participation", group: "external", title: "ب أولى", sourceSeq: 1 },
+  ];
+  const stats = buildComprehensiveStats({ rows, entries: [], settings: {}, students: [] });
+  assert.deepEqual(stats.bySheet("participation").map((r) => r.id), ["a", "b", "m"]);
 });

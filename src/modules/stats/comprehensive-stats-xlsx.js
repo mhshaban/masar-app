@@ -3,7 +3,7 @@
 // الموجودة (مع الإبقاء على نمط كل خلية s="..")، ثم نعيد ضغطه. لا مكتبة خارجية:
 // SheetJS المجانية تُسقط التنسيق عند الكتابة.
 import { createZip } from "../grades/zip-writer.js?v=2026-11-20-bulk-send-1";
-import { GROUPS, LEVELS } from "./comprehensive-stats-service.js?v=2026-11-30-comprehensive-stats-1";
+import { GROUPS, LEVELS } from "./comprehensive-stats-service.js?v=2026-12-21-participation-rows";
 
 export const TEMPLATE_URL = "src/templates/comprehensive-stats.xlsx";
 export const SHEET_FILES = {
@@ -99,6 +99,64 @@ export function setCell(xml, ref, value) {
 
 const blank = (v) => (v == null ? null : v);
 
+// ورقة المشاركات: الاستمارة فيها ٤٦ صفًا (٩ إلى ٥٤) ثم صف المجموع.
+export function participationRange(count) {
+  const [first, last] = GROUPS.participation[0].rows;
+  return [first, Math.max(last, first + count - 1)];
+}
+
+// يضيف `extra` صفًا بعد الصف `afterRow` بنفس تنسيقه، وينزل كل ما تحته
+// (الخلايا، الصيغ، الدمج، نطاق الورقة). النطاق الذي ينتهي عند afterRow
+// يمتد ليشمل الصفوف الجديدة، مثل SUM(E9:E54).
+export function insertRowsAfter(xml, afterRow, extra) {
+  if (!(extra > 0)) return xml;
+  const shift = (n) => (n > afterRow ? n + extra : n);
+  const shiftRefs = (text) => text.replace(/(\$?[A-Z]{1,3}\$?)(\d+)/g, (m, col, row) => col + shift(Number(row)));
+  const fixFormula = (f) => f
+    .replace(/(\$?[A-Z]{1,3}\$?)(\d+):(\$?[A-Z]{1,3}\$?)(\d+)/g, (m, c1, r1, c2, r2) => {
+      const a = Number(r1); const b = Number(r2);
+      return b === afterRow && a <= afterRow ? `${c1}${a}:${c2}${b + extra}` : `${c1}${shift(a)}:${c2}${shift(b)}`;
+    })
+    .replace(/(^|[^:$A-Z\d])(\$?[A-Z]{1,3}\$?)(\d+)(?![\d:(])/g, (m, pre, col, row) => pre + col + shift(Number(row)));
+  const fixRowInner = (inner, from, to) => inner
+    .replace(/<c r="([A-Z]+)(\d+)"/g, (m, col) => `<c r="${col}${to}"`)
+    .replace(/<f>([\s\S]*?)<\/f>/g, (m, f) => `<f>${fixFormula(f)}</f>`);
+
+  const start = xml.indexOf("<sheetData");
+  const end = xml.indexOf("</sheetData>");
+  const head = xml.slice(0, start);
+  const body = xml.slice(start, end);
+  const tail = xml.slice(end);
+  const attrRe = /\b(ref|sqref|activeCell|topLeftCell)="([^"]*)"/g;
+  const fixAttrs = (part) => part.replace(attrRe, (m, name, value) => `${name}="${shiftRefs(value)}"`);
+
+  let template = null;
+  let shifted = body.replace(/<row r="(\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g, (m, r, attrs, inner) => {
+    const n = Number(r);
+    if (n === afterRow) template = { attrs, inner: inner || "" };
+    if (n <= afterRow) return inner == null ? m : m.replace(/<f>([\s\S]*?)<\/f>/g, (fm, f) => `<f>${fixFormula(f)}</f>`);
+    return inner == null ? `<row r="${shift(n)}"${attrs}/>` : `<row r="${shift(n)}"${attrs}>${fixRowInner(inner, n, shift(n))}</row>`;
+  });
+  if (template) {
+    const clones = [];
+    for (let i = 1; i <= extra; i++) {
+      const n = afterRow + i;
+      // عمود الترقيم (A) يكمل العد، وباقي الخلايا فارغة بنفس النمط.
+      const inner = template.inner
+        .replace(/<c r="([A-Z]+)\d+"((?:\s[^>]*?)?)(?:\/>|>([\s\S]*?)<\/c>)/g, (m, col, attrs, content) => {
+          const v = /<v>(\d+)<\/v>/.exec(content || "");
+          if (col === "A" && v) return `<c r="A${n}"${attrs.replace(/\s+t="[^"]*"/, "")}><v>${Number(v[1]) + i}</v></c>`;
+          return `<c r="${col}${n}"${attrs.replace(/\s+t="[^"]*"/, "")}/>`;
+        });
+      clones.push(`<row r="${n}"${template.attrs}>${inner}</row>`);
+    }
+    const at = shifted.search(new RegExp(`<row r="${afterRow + extra + 1}"`));
+    const idx = at >= 0 ? at : shifted.length;
+    shifted = shifted.slice(0, idx) + clones.join("") + shifted.slice(idx);
+  }
+  return fixAttrs(head) + shifted + fixAttrs(tail);
+}
+
 // صفوف بند واحد ضمن نطاقه بالاستمارة؛ ما يزيد عن السعة يُدمج بآخر صف.
 export function fitRows(list, [first, last]) {
   const capacity = last - first + 1;
@@ -186,17 +244,18 @@ export function buildCellMap(stats, { schoolName } = {}) {
   });
 
   // ٦) حصر المشاركات والجوائز
-  const partRange = GROUPS.participation[0].rows;
-  const parts = fitRows(stats.bySheet("participation"), partRange);
+  // كل مشاركة في صف مستقل: إذا زادت عن صفوف الاستمارة تُضاف صفوف قبل صف المجموع.
+  const partRange = participationRange(stats.bySheet("participation").length);
+  const parts = stats.bySheet("participation");
   for (let r = partRange[0]; r <= partRange[1]; r++) {
     const row = parts[r - partRange[0]];
     put("participation", `B${r}`, row?.title || null);
     put("participation", `C${r}`, row && row.group === "internal" ? "✓" : null);
     put("participation", `D${r}`, row && row.group === "external" ? "✓" : null);
-    put("participation", `E${r}`, row?.students ?? null);
+    put("participation", `E${r}`, row ? (row.students ?? (row.studentsNote || null)) : null);
     put("participation", `F${r}`, row?.placements || null);
   }
-  put("participation", "E55", stats.summary.participationStudents ?? 0);
+  put("participation", `E${partRange[1] + 1}`, stats.summary.participationStudents ?? 0);
 
   // ٧) الملخص
   const s = stats.summary;
@@ -219,19 +278,51 @@ export async function fillComprehensiveWorkbook(templateBytes, stats, options = 
   const files = await unzip(templateBytes);
   const cellMap = buildCellMap(stats, options);
   const dec = new TextDecoder();
+  const partLast = GROUPS.participation[0].rows[1];
+  const partExtra = participationRange(stats.bySheet("participation").length)[1] - partLast;
   for (const [sheet, path] of Object.entries(SHEET_FILES)) {
     const file = files.find((f) => f.name === path);
     if (!file) throw new Error(`القالب لا يحتوي ورقة ${path}`);
     let xml = dec.decode(file.bytes);
+    if (sheet === "participation") xml = insertRowsAfter(xml, partLast, partExtra);
     for (const [ref, value] of cellMap[sheet]) xml = setCell(xml, ref, value);
     file.bytes = xml;
   }
+  if (partExtra > 0) extendSheetNames(files, SHEET_FILES.participation, partLast, partExtra);
   // Excel يعيد حساب أي صيغة عند الفتح (SUM بالورقتين).
   const wb = files.find((f) => f.name === "xl/workbook.xml");
   if (wb) {
-    wb.bytes = dec.decode(wb.bytes).replace(/<calcPr([^>]*?)\s*\/>/, (m, attrs) => (/fullCalcOnLoad/.test(attrs) ? m : `<calcPr${attrs} fullCalcOnLoad="1"/>`));
+    wb.bytes = (typeof wb.bytes === "string" ? wb.bytes : dec.decode(wb.bytes)).replace(/<calcPr([^>]*?)\s*\/>/, (m, attrs) => (/fullCalcOnLoad/.test(attrs) ? m : `<calcPr${attrs} fullCalcOnLoad="1"/>`));
   }
   return createZip(files);
+}
+
+// بعد إضافة صفوف لورقة: منطقة الطباعة تمتد معها، وسلسلة الحساب (calcChain)
+// تُحذف لأن مواقع الصيغ تغيرت (Excel يبنيها من جديد عند الفتح).
+function extendSheetNames(files, sheetPath, afterRow, extra) {
+  const dec = new TextDecoder();
+  const text = (f) => (typeof f.bytes === "string" ? f.bytes : dec.decode(f.bytes));
+  const wb = files.find((f) => f.name === "xl/workbook.xml");
+  const rels = files.find((f) => f.name === "xl/_rels/workbook.xml.rels");
+  if (wb && rels) {
+    const relsXml = text(rels);
+    const target = sheetPath.replace(/^xl\//, "");
+    const rid = [...relsXml.matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0])
+      .find((r) => new RegExp(`Target="/?(?:xl/)?${target}"`).test(r))?.match(/Id="([^"]+)"/)?.[1];
+    const wbXml = text(wb);
+    const sheetIndex = [...wbXml.matchAll(/<sheet\b[^>]*r:id="([^"]+)"/g)].findIndex((m) => m[1] === rid);
+    if (sheetIndex >= 0) {
+      wb.bytes = wbXml.replace(new RegExp(`(<definedName[^>]*localSheetId="${sheetIndex}"[^>]*>)([^<]*)(</definedName>)`, "g"), (m, open, body, close) =>
+        open + body.replace(/(\$?[A-Z]{1,3}\$?)(\d+)/g, (rm, col, row) => col + (Number(row) > afterRow ? Number(row) + extra : row)) + close);
+    }
+  }
+  const chainAt = files.findIndex((f) => f.name === "xl/calcChain.xml");
+  if (chainAt >= 0) {
+    files.splice(chainAt, 1);
+    if (rels) rels.bytes = text(rels).replace(/<Relationship\b[^>]*calcChain[^>]*\/>/g, "");
+    const types = files.find((f) => f.name === "[Content_Types].xml");
+    if (types) types.bytes = text(types).replace(/<Override\b[^>]*calcChain[^>]*\/>/g, "");
+  }
 }
 
 export async function exportComprehensiveWorkbook(stats, options = {}) {

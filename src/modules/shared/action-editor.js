@@ -8,7 +8,7 @@
 import { notify, confirmDialog } from "./ui-states.js?v=2026-09-06-polish-1";
 import { updateAction, deleteAction } from "../department-plan/department-plan-service.js";
 import { saveProgress, addAttachmentLink, removeAttachment } from "../execution/execution-service.js";
-import { tagOptions, getActionTag, setActionTag } from "../stats/comprehensive-stats-service.js?v=2026-11-30-comprehensive-stats-1";
+import { tagOptions, getActionTag, setActionTag } from "../stats/comprehensive-stats-service.js?v=2026-12-21-participation-rows";
 
 function statsTagOptionsHtml() {
   const bySheet = new Map();

@@ -190,7 +190,10 @@ export function buildComprehensiveStats({ rows = [], settings = {}, entries = []
         linked: !!entry,
       };
     })
-    .sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")) || String(a.title).localeCompare(String(b.title), "ar"));
+    // الصفوف المستوردة من استمارة تبقى بترتيبها فيها (sourceSeq)، واليدوية بعدها.
+    .sort((a, b) => String(a.date || "").localeCompare(String(b.date || ""))
+      || (a.sourceSeq ?? Infinity) - (b.sourceSeq ?? Infinity) || 0
+      || String(a.title).localeCompare(String(b.title), "ar"));
 
   const bySheet = (sheet) => resolved.filter((r) => r.sheet === sheet);
   const byGroup = (sheet, group) => resolved.filter((r) => r.sheet === sheet && r.group === group);
