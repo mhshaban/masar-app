@@ -72,7 +72,22 @@ test("countSessionsByLevel maps sessions to the student's level", () => {
     cases: [{ id: "c1", studentId: "s1" }, { id: "c2", studentId: "s2" }],
     students: [{ id: "s1", level: "الأول" }, { id: "s2", level: "الثالث" }],
   });
-  assert.deepEqual(counts, { l1: 2, l2: 0, l3: 1 });
+  assert.deepEqual(counts, { l1: 2, l2: 0, l3: 1, parents: { l1: 0, l2: 0, l3: 0 } });
+});
+
+test("sessions with a parent present count as parents sessions, added to manual ones", () => {
+  const sessionCounts = countSessionsByLevel({
+    sessions: [{ caseId: "c1" }, { caseId: "c1", withParent: true }, { caseId: "c2", withParent: true }],
+    cases: [{ id: "c1", studentId: "s1" }, { id: "c2", studentId: "s2" }],
+    students: [{ id: "s1", level: "الأول" }, { id: "s2", level: "الثالث" }],
+  });
+  assert.deepEqual(sessionCounts, { l1: 1, l2: 0, l3: 0, parents: { l1: 1, l2: 0, l3: 1 } });
+  const stats = buildComprehensiveStats({ settings: { sessions: { parents: { l1: 3, l2: 2 } } }, sessionCounts });
+  assert.equal(stats.sessions.individual.l1, 1);
+  assert.equal(stats.sessions.parents.l1, 4);
+  assert.equal(stats.sessions.parents.l2, 2);
+  assert.equal(stats.sessions.parents.l3, 1);
+  assert.equal(stats.sessions.parents.total, 7);
 });
 
 test("fitRows folds overflow into the last row", () => {

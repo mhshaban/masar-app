@@ -3,7 +3,7 @@
 // الموجودة (مع الإبقاء على نمط كل خلية s="..")، ثم نعيد ضغطه. لا مكتبة خارجية:
 // SheetJS المجانية تُسقط التنسيق عند الكتابة.
 import { createZip } from "../grades/zip-writer.js?v=2026-11-20-bulk-send-1";
-import { GROUPS, LEVELS } from "./comprehensive-stats-service.js?v=2026-12-21-level1-unrated-mid";
+import { GROUPS, LEVELS } from "./comprehensive-stats-service.js?v=2026-12-21-parent-sessions";
 
 export const TEMPLATE_URL = "src/templates/comprehensive-stats.xlsx";
 export const SHEET_FILES = {

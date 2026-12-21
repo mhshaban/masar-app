@@ -160,11 +160,14 @@ export async function setActionTag(actionId, value) {
 export function countSessionsByLevel({ sessions = [], cases = [], students = [] }) {
   const caseStudent = new Map(cases.map((c) => [c.id, c.studentId]));
   const studentLevel = new Map(students.map((s) => [String(s.id), s.level]));
-  const counts = { l1: 0, l2: 0, l3: 0 };
+  // الجلسة بحضور ولي الأمر (withParent) تُحسب جلسة لأولياء الأمور لا مقابلة فردية.
+  const counts = { l1: 0, l2: 0, l3: 0, parents: { l1: 0, l2: 0, l3: 0 } };
   for (const session of sessions) {
     const level = studentLevel.get(String(caseStudent.get(session.caseId) ?? ""));
     const key = LEVELS.find((l) => l.match === level)?.key;
-    if (key) counts[key] += 1;
+    if (!key) continue;
+    if (session.withParent) counts.parents[key] += 1;
+    else counts[key] += 1;
   }
   return counts;
 }
@@ -234,7 +237,12 @@ export function buildComprehensiveStats({ rows = [], settings = {}, entries = []
     sessions[type] = {};
     for (const { key } of LEVELS) {
       const manual = num(s[type]?.[key]);
-      sessions[type][key] = type === "individual" ? (manual ?? (sessionCounts[key] || null)) : manual;
+      if (type === "individual") sessions[type][key] = manual ?? (sessionCounts[key] || null);
+      // أولياء الأمور = المدخل يدويًا (لقاءات، اليوم المفتوح...) + جلسات الطلبة بحضور ولي الأمر.
+      else if (type === "parents") {
+        const auto = sessionCounts.parents?.[key] || 0;
+        sessions[type][key] = manual == null && !auto ? null : (manual ?? 0) + auto;
+      } else sessions[type][key] = manual;
     }
     sessions[type].total = sum(LEVELS.map(({ key }) => sessions[type][key]));
   }

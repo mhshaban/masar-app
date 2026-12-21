@@ -3,7 +3,7 @@ import { applyListFirst } from "../shared/list-first.js?v=2026-12-01-review-fixe
 import {
   CASE_CATEGORIES, listCases, getCase, createCase, updateCase, closeCase, reopenCase, removeCase,
   listSessions, listAllCaseSessions, addSession, removeSession, listCandidates, getCaseStats,
-} from "./guidance-service.js?v=2026-12-01-review-fixes";
+} from "./guidance-service.js?v=2026-12-21-parent-sessions";
 import { policyByNo, policyLabel, excuseDelay, EXCUSE_DEADLINE_DAYS } from "../discipline/discipline-policies.js?v=2026-11-30-discipline-1";
 import { DP_STYLES, policyOptions, policyActionsMarkup, renderPoliciesReference } from "../discipline/discipline-ui.js?v=2026-11-30-discipline-1";
 import { getStudent } from "../students/students-service.js";
@@ -267,6 +267,7 @@ async function renderSessions(root, caseId, refreshDetail) {
         <button class="btn btn-primary" type="submit">إضافة جلسة</button>
         <div style="flex-basis:100%; display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
           <label class="hint" style="display:flex; gap:6px; align-items:center;"><input type="checkbox" id="case-session-excuse"> استلام عذر غياب</label>
+          <label class="hint" style="display:flex; gap:6px; align-items:center;"><input type="checkbox" name="withParent"> بحضور ولي الأمر</label>
           <span id="case-session-excuse-fields" style="display:none; gap:8px; align-items:center; flex-wrap:wrap;">
             <label class="hint" for="case-session-absence">تاريخ الغياب</label>
             <input id="case-session-absence" name="absenceDate" type="date" style="padding:7px 10px; border-radius:9px; border:1px solid var(--border); font-family:inherit; font-size:13px; background:var(--surface); color:inherit;">
@@ -281,7 +282,7 @@ async function renderSessions(root, caseId, refreshDetail) {
             <li class="row-item" data-session-id="${esc(s.id)}">
               <div class="body">
                 <div class="title">${esc(s.note)}</div>
-                <div class="meta">${s.absenceDate ? `عذر غياب يوم ${esc(s.absenceDate)} · سُلِّم ${esc(s.date)}${s.nextStep ? " · " : ""}` : ""}${s.nextStep ? `الخطوة التالية: ${esc(s.nextStep)}` : ""}</div>
+                <div class="meta">${s.withParent ? "بحضور ولي الأمر · " : ""}${s.absenceDate ? `عذر غياب يوم ${esc(s.absenceDate)} · سُلِّم ${esc(s.date)}${s.nextStep ? " · " : ""}` : ""}${s.nextStep ? `الخطوة التالية: ${esc(s.nextStep)}` : ""}</div>
               </div>
               ${excusePill(s)}
               <span class="pill pill-neutral">${esc(s.date) || "—"}</span>
@@ -315,7 +316,7 @@ async function renderSessions(root, caseId, refreshDetail) {
     if (excuseBox.checked && !form.absenceDate.value) { notify("اكتب تاريخ الغياب"); return; }
     try {
       const d = excuseBox.checked ? excuseDelay(form.absenceDate.value, form.date.value || today()) : null;
-      await addSession(caseId, { date: form.date.value, note: form.note.value, nextStep: form.nextStep.value, absenceDate: excuseBox.checked ? form.absenceDate.value : "" });
+      await addSession(caseId, { date: form.date.value, note: form.note.value, nextStep: form.nextStep.value, absenceDate: excuseBox.checked ? form.absenceDate.value : "", withParent: form.withParent.checked });
       if (d?.late) notify(`تنبيه: العذر سُلِّم بعد ${d.days} أيام من تاريخ الغياب — تجاوز مهلة ${EXCUSE_DEADLINE_DAYS} أيام`);
       await refreshDetail();
     } catch (err) {
