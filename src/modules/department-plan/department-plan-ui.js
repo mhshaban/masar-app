@@ -15,7 +15,7 @@ import { listAgendaEntries, getAgendaProgressSummary, listFollowUpItemOptions } 
 import { getFollowUpReport, getStatsSummary, listUnlinkedActions } from "../followup/followup-service.js?v=2026-09-13-period-order-fix-1";
 import { saveProgress } from "../execution/execution-service.js";
 import { mountActionEditor } from "../shared/action-editor.js";
-import { buildFollowUpReportHtml, buildFollowUpPrintHtml } from "../../services/report-builders.js?v=2026-10-16-followup-points-1";
+import { buildFollowUpReportHtml, buildFollowUpPrintHtml } from "../../services/report-builders.js?v=2026-12-22-followup-cards-1";
 import { printMarkupInPopup } from "../forms/print-popup.js?v=2026-10-12-event-approval-1";
 import { downloadAsWordDoc } from "../../services/word-export.js?v=2026-10-16-followup-points-1";
 

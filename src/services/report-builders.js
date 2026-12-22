@@ -104,18 +104,41 @@ export function buildDepartmentFormReportHtml(item, exportedAt) {
 }
 
 // ملخص بند تقرير المتابعة نقاطًا: سطر لكل ثبوتية/إجراء مرتبط بدل نص واحد
-// متصل. الثبوتية الواحدة قد تحمل عدة ملفات مفصولة بـ" · " فتُفصل هي أيضًا،
-// والمكرر (نفس الملف مرفقًا بأكثر من إجراء) يظهر مرة واحدة.
+// متصل. الثبوتية الواحدة قد تحمل عدة ملفات مفصولة بـ" · " أو عدة أسطر
+// مؤرّخة (سطر لكل متابعة) فتُفصل هي أيضًا، والمكرر (نفس الملف مرفقًا بأكثر
+// من إجراء) يظهر مرة واحدة.
+// التقارير لا تذكر اسم التطبيق: «في تطبيق مسار» / «بمسار» تُحذف من نص
+// الطباعة فقط (البيانات المخزنة كما هي)، و«تطبيق مسار» وحدها تصير «سجل القسم».
+// كلمة «المسار/المسارات» العادية (المسار الصناعي...) لا تُمس.
+const NOT_LETTER = "(?!\\p{L})";
+export function stripAppName(text) {
+  return String(text)
+    .replace(new RegExp(`\\s*(?:في|ب)\\s*تطبيق\\s+مسار${NOT_LETTER}`, "gu"), "")
+    .replace(new RegExp(`\\s*بمسار${NOT_LETTER}`, "gu"), "")
+    .replace(new RegExp(`تطبيق\\s+مسار${NOT_LETTER}`, "gu"), "سجل القسم")
+    .replace(/\s+([،,.:])/g, "$1")
+    .trim();
+}
+
 export function followUpSummaryPoints(item) {
   const raw = (item.linkedActions || []).length
     ? item.linkedActions.map((e) => e.progress?.proofNote || e.action || "")
     : [item.summary || ""];
-  return [...new Set(raw.flatMap((text) => String(text).split(/\s+·\s+/)).map((p) => p.trim()).filter(Boolean))];
+  return [...new Set(raw.flatMap((text) => String(text).split(/\s*\n\s*|\s+·\s+/)).map((p) => stripAppName(p)).filter(Boolean))];
 }
+
+// نقطة تبدأ بتاريخ ISO ("2026-11-29: ...") يُبرَز تاريخها بصيغة يوم-شهر-سنة.
+function summaryPointHtml(point) {
+  const m = point.match(/^(\d{4})-(\d{2})-(\d{2})\s*[:：]\s*/);
+  if (!m) return esc(point);
+  return `<span class="fu-date">${m[3]}-${m[2]}-${m[1]}</span> ${esc(point.slice(m[0].length))}`;
+}
+
+const pointsListHtml = (points) => `<ul class="followup-points">${points.map((p) => `<li>${summaryPointHtml(p)}</li>`).join("")}</ul>`;
 
 const summaryPointsHtml = (item) => {
   const points = followUpSummaryPoints(item);
-  return points.length ? `<ul class="followup-points">${points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>` : "—";
+  return points.length ? pointsListHtml(points) : "—";
 };
 
 export function buildFollowUpReportHtml(bySection, stats, exportedAt) {
@@ -153,6 +176,23 @@ export function buildFollowUpReportHtml(bySection, stats, exportedAt) {
   `;
 }
 
+// بند تقرير المتابعة المطبوع بطاقةً: سطر علوي (الرقم، البند، الحالة،
+// المستفيدون) ثم الملخص تحته بعرض الصفحة كاملًا — بدل عمود ملخص ضيق يترك
+// فراغًا كبيرًا تحت بقية الأعمدة. بند بلا ملخص يبقى سطرًا واحدًا مضغوطًا.
+function followUpPrintItemHtml(item) {
+  const points = followUpSummaryPoints(item);
+  const participants = Number(item.totalParticipants) || 0;
+  const status = FOLLOWUP_STATUS_LABELS[item.status] ? item.status : "unknown";
+  return `<div class="fu-item${points.length ? "" : " fu-compact"}">
+    <div class="fu-head">
+      <span class="fu-no">${esc(item.no)}</span>
+      <span class="fu-title">${esc(item.title)}</span>
+      <span class="fu-meta"><span class="fu-status fu-status-${status}">${esc(FOLLOWUP_STATUS_LABELS[item.status] || item.status || "—")}</span>${participants ? `<span class="fu-count">المستفيدون: <strong>${participants}</strong></span>` : ""}</span>
+    </div>
+    ${points.length ? pointsListHtml(points) : ""}
+  </div>`;
+}
+
 // نفس التقرير للطباعة المباشرة / حفظ PDF بقالب مسار الموحّد.
 export function buildFollowUpPrintHtml(bySection, stats, exportedAt) {
   const sections = [...bySection.entries()];
@@ -176,16 +216,7 @@ export function buildFollowUpPrintHtml(bySection, stats, exportedAt) {
       </div>
       ${sections.map(([section, items]) => `
       <div class="card print-flow"><h2>${esc(section)}</h2>
-        <div class="tablewrap"><table class="followup-items">
-          <thead><tr><th>#</th><th>البند</th><th>الحالة</th><th>المستفيدون</th><th>الملخص</th></tr></thead>
-          <tbody>${items.map((item) => `<tr>
-            <td>${esc(item.no)}</td>
-            <td><strong>${esc(item.title)}</strong></td>
-            <td>${esc(FOLLOWUP_STATUS_LABELS[item.status] || item.status)}</td>
-            <td>${item.totalParticipants || 0}</td>
-            <td>${summaryPointsHtml(item)}</td>
-          </tr>`).join("")}</tbody>
-        </table></div>
+        <div class="fu-list">${items.map((item) => followUpPrintItemHtml(item)).join("")}</div>
       </div>`).join("")}
     </td></tr></tbody>
   </table>`;

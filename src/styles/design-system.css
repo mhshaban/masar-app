@@ -710,13 +710,30 @@
     .attendance-print .print-dept-line { padding-bottom: 1mm; margin-bottom: 2.5mm; font-size: 10pt; }
     .attendance-print .topbar { margin: 0 0 2.5mm; }
     .attendance-print .topbar h1 { font-size: 14pt; }
-    /* تقرير المتابعة: ملخص كل بند نقاطًا، وأعمدة بعرض ثابت للملخص. */
-    .followup-print .followup-points { margin: 0; padding-inline-start: 4mm; }
-    .followup-print .followup-points li { margin: 0 0 .8mm; }
-    .followup-print .followup-items th:nth-child(1) { width: 5%; }
-    .followup-print .followup-items th:nth-child(2) { width: 27%; }
-    .followup-print .followup-items th:nth-child(3), .followup-print .followup-items th:nth-child(4) { width: 10%; }
-    .followup-print .followup-items td { vertical-align: top; }
+    /* تقرير المتابعة: كل بند بطاقة من سطرين — سطر علوي (الرقم، البند، شارة
+       الحالة، المستفيدون) ثم الملخص نقاطًا تحته بعرض الصفحة كاملًا، فلا يبقى
+       فراغ تحت أعمدة ضيقة. بند بلا ملخص سطر واحد مضغوط. البطاقة بلا حشوة
+       (مثل بطاقات الجداول) وكل بند يحدد حشوته، بخط فاصل دقيق بين البنود. */
+    .followup-print .card:has(> .fu-list) { --pad-y: 0mm; --pad-x: 0mm; }
+    .followup-print .card:has(> .fu-list) > h2 { margin-bottom: 0; }
+    .followup-print .fu-item { padding: 1.7mm var(--head-x) 1.9mm; border-bottom: .2mm solid var(--p-hair); }
+    .followup-print .fu-item:last-child { border-bottom: 0; }
+    .followup-print .fu-item.fu-compact { padding-block: 1.3mm; }
+    .followup-print .fu-head { display: flex; align-items: flex-start; gap: 2mm; break-inside: avoid; break-after: avoid; }
+    .followup-print .fu-no { flex: none; box-sizing: border-box; min-width: 5.6mm; height: 5.6mm; padding: 0 1mm; border-radius: 1.2mm; background: var(--p-ink) !important; color: #fff !important; font-size: 8.5pt; font-weight: 800; line-height: 5.6mm; text-align: center; }
+    .followup-print .fu-title { flex: 1 1 auto; min-width: 0; padding-top: .45mm; color: var(--p-ink) !important; font-size: 9.2pt; font-weight: 800; line-height: 1.4; }
+    .followup-print .fu-meta { flex: none; display: flex; align-items: center; gap: 1.8mm; padding-top: .3mm; }
+    .followup-print .fu-status { border: .3mm solid var(--p-line); border-radius: 10mm; padding: .35mm 2.6mm; background: #f1f3f7 !important; color: var(--p-muted) !important; font-size: 7.8pt; font-weight: 700; line-height: 1.45; white-space: nowrap; }
+    .followup-print .fu-status-done { border-color: var(--p-ink); background: var(--p-ink) !important; color: #fff !important; }
+    .followup-print .fu-status-ongoing { border-color: var(--p-gold); background: #fdf6ea !important; color: var(--p-ink) !important; }
+    .followup-print .fu-count { color: var(--p-muted) !important; font-size: 7.8pt; white-space: nowrap; }
+    .followup-print .fu-count strong { color: var(--p-ink) !important; font-weight: 800; }
+    /* الملخص يبدأ تحت عنوان البند مباشرة (بمحاذاة نصه، لا تحت الرقم) ويمتد لنهاية السطر. */
+    .followup-print .fu-item .followup-points { margin: 1.1mm 0 0; padding: 0; padding-inline-start: 7.6mm; list-style: none; }
+    .followup-print .fu-item .followup-points li { position: relative; margin: 0 0 .6mm; padding-inline-start: 3mm; color: #1d2433 !important; font-size: 8.5pt; line-height: 1.5; break-inside: avoid; }
+    .followup-print .fu-item .followup-points li:last-child { margin-bottom: 0; }
+    .followup-print .fu-item .followup-points li::before { content: ""; position: absolute; inset-inline-start: 0; top: .62em; width: 1.2mm; height: 1.2mm; border-radius: 50%; background: var(--p-gold) !important; }
+    .followup-print .fu-date { color: var(--p-ink-2) !important; font-weight: 800; white-space: nowrap; }
     /* بطاقة قائمة طويلة (مثل شعب مبنى كامل) تنقسم بين الصفحات بدل دفعها كاملة لصفحة جديدة. */
     .forms-print .card.print-flow { break-inside: auto; }
     /* بطاقة "print-own-page" تبدأ صفحة جديدة دائمًا ما عدا الأولى (مكان واحد بكل صفحة). */
