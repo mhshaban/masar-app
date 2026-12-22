@@ -448,7 +448,7 @@ export async function mountDepartmentPlanView(container) {
   container.innerHTML = `
     <div class="topbar">
       <div><h1>خطة القسم — الإرشاد الأكاديمي والتوجيه المهني</h1><div class="sub">العام الدراسي 2026/2027</div></div>
-      <div style="display:flex; gap:8px;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <button class="btn btn-ghost" id="plan-export-followup-btn">تصدير تقرير المتابعة (Word)</button>
         <button class="btn btn-ghost" id="plan-print-followup-btn">طباعة / PDF</button>
         <button class="btn btn-primary" id="plan-new-project-btn">+ مشروع جديد</button>
