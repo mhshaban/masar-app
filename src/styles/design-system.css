@@ -252,7 +252,8 @@
   .btn-primary { background: var(--brand); color: var(--on-brand); }
   .btn-primary:hover { background: var(--brand-2); }
   .btn-danger { background: var(--critical); color: #fff; }
-  .btn-ghost { background: transparent; color: var(--teal-600); border: 1px solid var(--border); }
+  /* حشوة أقل ببكسل لتعويض الإطار (1px فوق وتحت)، فيطلع الزر الشفاف بنفس ارتفاع الزر الأساسي بالضبط. */
+  .btn-ghost { background: transparent; color: var(--teal-600); border: 1px solid var(--border); padding-block: 8px; }
   .btn-ghost:hover { background: var(--paper-100); }
 
   .view { display: none; animation: fade .18s ease; }
@@ -481,7 +482,9 @@
   .forms-student strong { width: 100%; color: var(--teal-900); font-size: 14px; }
   .forms-student.empty { display: block; margin-top: 4px; }
   .forms-student-flag { width: 100%; color: var(--critical); font-weight: 700; }
-  .forms-toolbar { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+  /* align-items: center لا stretch: بدونها تنمطّ الأزرار (وكتلة forms-actions) لطول العنوان والشرح
+     جنبها فتصير كبسولة منفوخة؛ هكذا يبقى كل زر بارتفاعه الطبيعي مثل زر التصدير بأعلى الصفحة. */
+  .forms-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
   .forms-toolbar .search { margin: 0; flex: 1; min-width: 230px; }
   .forms-toolbar select { width: auto; min-width: 160px; }
   /* ---------- Audit log ---------- */

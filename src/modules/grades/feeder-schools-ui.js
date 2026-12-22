@@ -292,7 +292,7 @@ export async function mountFeederSchoolsTab(root, { onGoto } = {}) {
     root.innerHTML = `
       <div class="chip-row" style="align-items:center;">
         ${TRACKS.map((t) => `<div class="chip${t.key === state.track ? " on" : ""}" data-track="${esc(t.key)}">${esc(t.label)}</div>`).join("")}
-        <span style="margin-inline-start:auto;display:flex;gap:8px;">
+        <span style="margin-inline-start:auto;display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-ghost" id="feeder-print-all">طباعة التحليل كاملًا</button>
           <button class="btn btn-primary" id="feeder-print">${state.view === "school" ? "طباعة كشف المدرسة" : "طباعة هذا القسم"}</button>
         </span>
