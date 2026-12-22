@@ -327,3 +327,31 @@ test("follow-up Word and print reports render each summary point as its own list
     assert.match(html, /<ul class="followup-points"><li>ملف 1<\/li><li>ملف 2<\/li><\/ul>/);
   }
 });
+
+test("follow-up summary points split dated lines and drop the app name without touching «المسار»", () => {
+  const item = { linkedActions: [
+    { action: "أ", progress: { proofNote: "سجل الجلسات الفردية في تطبيق مسار\n2026-11-29: متابعة طلبة المسار الصناعي." } },
+    { action: "ب", progress: { proofNote: "موافقات أولياء الأمور في سجل الاستمارات بمسار، وكشف الحضور" } },
+    { action: "ج", progress: { proofNote: "سجل طلبات التحويل وتطبيق مسار" } },
+  ] };
+  assert.deepEqual(followUpSummaryPoints(item), [
+    "سجل الجلسات الفردية",
+    "2026-11-29: متابعة طلبة المسار الصناعي.",
+    "موافقات أولياء الأمور في سجل الاستمارات، وكشف الحضور",
+    "سجل طلبات التحويل وسجل القسم",
+  ]);
+});
+
+test("follow-up print report lays each item out as a card with full-width summary and compact empty items", () => {
+  const bySection = new Map([["التحصيل", [
+    { no: 1, title: "بند منجز", status: "done", totalParticipants: 12, linkedActions: [{ action: "أ", progress: { proofNote: "2026-12-14: إرسال الجداول" } }] },
+    { no: 2, title: "بند لم يبدأ", status: "not_started", totalParticipants: 0, linkedActions: [] },
+  ]]]);
+  const stats = { completionPct: 50, doneItems: 1, totalItems: 2, actionsExecuted: 1, totalParticipants: 12, sections: [] };
+  const html = buildFollowUpPrintHtml(bySection, stats, "x");
+  assert.doesNotMatch(html, /followup-items|<th>الملخص<\/th>/);
+  assert.match(html, /<div class="fu-item">\s*<div class="fu-head">\s*<span class="fu-no">1<\/span>\s*<span class="fu-title">بند منجز<\/span>/);
+  assert.match(html, /fu-status fu-status-done">تم<\/span><span class="fu-count">المستفيدون: <strong>12<\/strong>/);
+  assert.match(html, /<li><span class="fu-date">14-12-2026<\/span> إرسال الجداول<\/li>/);
+  assert.match(html, /<div class="fu-item fu-compact">[\s\S]*fu-status-not_started">لم يبدأ<\/span><\/span>\s*<\/div>\s*<\/div>/);
+});
