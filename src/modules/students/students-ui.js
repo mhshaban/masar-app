@@ -1,6 +1,6 @@
 import { scheduleFromClassScheduleRecords, renderScheduleTable } from "./student-schedule-parser.js?v=2026-09-23-class-schedules-2";
 import { notify } from "../shared/ui-states.js?v=2026-09-06-polish-1";
-import { STUDENT_LEVEL_ORDER, getRosterStatus, getRosterMeta, getLevelTrackBreakdown, searchStudentsPage, listStudentsForSection, getStudent, updateStudent } from "./students-service.js?v=2026-09-06-student-experience-1";
+import { STUDENT_LEVEL_ORDER, getRosterStatus, getRosterMeta, getLevelTrackBreakdown, searchStudentsPage, listStudentsForSection, listStudents, getStudent, updateStudent } from "./students-service.js?v=2026-09-06-student-experience-1";
 import { renderAcademicPath } from "../grades/academic-path-ui.js?v=2026-12-03-task-1";
 import { getPendingSubjectsForStudent } from "../promoted/promoted-service.js?v=2026-09-07-academic-fix-1";
 import { parseStudentsWorkbook, commitStudentsImport } from "../../services/students-import-service.js?v=2026-09-24-batch-remove-fix-1";
@@ -8,6 +8,7 @@ import { getCurrentProfile } from "../../services/auth-service.js";
 import { findStudentScheduleFiles, openScheduleFile } from "./student-schedule-local.js?v=2026-09-07-finish-1";
 import { findStudentPhotoFiles, studentPhotoObjectUrl, requestStudentPhotoAccessOnNextGesture } from "./student-photo-local.js?v=2026-11-16-photo-permission-1";
 import { cloudStudentPhotoUrl } from "./student-photo-cloud.js?v=2026-11-16-cloud-photos-1";
+import { syncMissingStudentPhotos } from "./student-photo-sync.js?v=2026-12-31-photo-sync-1";
 import { printStudentCards } from "./student-id-card.js?v=2026-12-09-student-id-3";
 import { shrinkPhoto } from "../forms/teacher-id-card.js?v=2026-12-02-teacher-id-1";
 import { listWhere } from "../../services/cloud-runtime.js";
@@ -647,6 +648,35 @@ async function renderDetail(container, id, onBack, onGoto) {
   await renderAcademicPath(container.querySelector("#student-academic-path"), s);
 }
 
+function canSyncPhotos() {
+  const profile = getCurrentProfile();
+  return profile?.role === "admin" || profile?.role === "counselor" || profile?.is_admin === true;
+}
+
+// رفع صور مجلد «صور الطلاب» الناقصة في السحابة (كل الطلبة، لا التصفية).
+async function syncPhotosToCloud(button) {
+  const label = button.textContent;
+  button.disabled = true;
+  try {
+    const pending = syncMissingStudentPhotos(listStudents, {
+      onProgress: ({ phase, done, total }) => {
+        button.textContent = phase === "scan" ? "جارٍ مقارنة المجلد بالسحابة…" : `جارٍ الرفع… ${done} من ${total}`;
+      },
+    });
+    const result = await pending;
+    if (!result.connected) { notify("رفع الصور يحتاج ربط مجلد مسار من Chrome أو Edge على الكمبيوتر."); return; }
+    const parts = [`تم رفع ${result.uploaded} صورة للسحابة`];
+    if (result.failed.length) parts.push(`وتعذّر رفع ${result.failed.length}`);
+    parts.push(`${result.noLocal.length} طالب ليس لهم صورة لا في المجلد ولا في السحابة`);
+    notify(result.uploaded || !result.failed.length ? parts.join("، ") + "." : (result.failed[0].error || "تعذّر رفع الصور."));
+  } catch (error) {
+    notify(error.message || "تعذّر رفع الصور.");
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
 // options.studentId يفتح ملف طالب محدَّد مباشرة (قادم من رابط "فتح ملف
 // الطالب" بشاشات الحالات/الدعم/التوجيه المهني/الاستمارات) بدل هبوط المرشد
 // على سجل الطلبة كاملًا ليعيد البحث عن نفس الطالب من جديد.
@@ -668,7 +698,7 @@ export async function mountStudentsView(container, { onGoto, studentId } = {}) {
   container.innerHTML = `
     <div class="topbar">
       <div><h1>سجل الطلبة</h1></div>
-      <div class="forms-actions"><button class="btn btn-ghost" id="students-photo-requests" type="button" title="رابط يرفع منه الطلبة بلا صورة صورهم، واعتمادها">جمع صور الطلبة</button></div>
+      <div class="forms-actions">${canSyncPhotos() ? '<button class="btn btn-ghost" id="students-photo-sync" type="button" title="يرفع صور مجلد «صور الطلاب» التي ليس لها نسخة في السحابة، فتظهر من أي جهاز">رفع الصور الناقصة للسحابة</button>' : ""}<button class="btn btn-ghost" id="students-photo-requests" type="button" title="رابط يرفع منه الطلبة بلا صورة صورهم، واعتمادها">جمع صور الطلبة</button></div>
     </div>
     <div class="grid g4" style="margin-bottom:16px;" id="students-stats"></div>
     <div id="students-filters"></div>
@@ -680,6 +710,8 @@ export async function mountStudentsView(container, { onGoto, studentId } = {}) {
     const { renderStudentPhotoReview } = await import("./student-photo-review.js?v=2026-12-15-photo-folder-1");
     await renderStudentPhotoReview(container, { onBack: () => mountStudentsView(container, { onGoto }) });
   });
+
+  container.querySelector("#students-photo-sync")?.addEventListener("click", (event) => syncPhotosToCloud(event.currentTarget));
 
   const { stats, options } = await getRosterMeta();
   const byLevelTrack = await getLevelTrackBreakdown();
