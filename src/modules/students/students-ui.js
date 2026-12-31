@@ -6,9 +6,9 @@ import { getPendingSubjectsForStudent } from "../promoted/promoted-service.js?v=
 import { parseStudentsWorkbook, commitStudentsImport } from "../../services/students-import-service.js?v=2026-09-24-batch-remove-fix-1";
 import { getCurrentProfile } from "../../services/auth-service.js";
 import { findStudentScheduleFiles, openScheduleFile } from "./student-schedule-local.js?v=2026-09-07-finish-1";
-import { findStudentPhotoFiles, studentPhotoObjectUrl, requestStudentPhotoAccessOnNextGesture } from "./student-photo-local.js?v=2026-11-16-photo-permission-1";
+import { findStudentPhotoFiles, studentPhotoObjectUrl, requestStudentPhotoAccessOnNextGesture } from "./student-photo-local.js?v=2026-12-31-photo-folder-2";
 import { cloudStudentPhotoUrl } from "./student-photo-cloud.js?v=2026-11-16-cloud-photos-1";
-import { syncMissingStudentPhotos } from "./student-photo-sync.js?v=2026-12-31-photo-sync-1";
+import { syncMissingStudentPhotos } from "./student-photo-sync.js?v=2026-12-31-photo-folder-2";
 import { printStudentCards } from "./student-id-card.js?v=2026-12-09-student-id-3";
 import { shrinkPhoto } from "../forms/teacher-id-card.js?v=2026-12-02-teacher-id-1";
 import { listWhere } from "../../services/cloud-runtime.js";
@@ -654,18 +654,23 @@ function canSyncPhotos() {
 }
 
 // رفع صور مجلد «صور الطلاب» الناقصة في السحابة (كل الطلبة، لا التصفية).
-async function syncPhotosToCloud(button) {
+async function syncPhotosToCloud(button, { pickFolder = false } = {}) {
   const label = button.textContent;
   button.disabled = true;
   try {
     const pending = syncMissingStudentPhotos(listStudents, {
+      pickFolder,
       onProgress: ({ phase, done, total }) => {
         button.textContent = phase === "scan" ? "جارٍ مقارنة المجلد بالسحابة…" : `جارٍ الرفع… ${done} من ${total}`;
       },
     });
     const result = await pending;
     if (!result.connected) { notify("رفع الصور يحتاج ربط مجلد مسار من Chrome أو Edge على الكمبيوتر."); return; }
-    const parts = [`تم رفع ${result.uploaded} صورة للسحابة`];
+    if (!result.matched) {
+      notify(`المجلد المربوط «${result.folderName}» فيه ${result.imageCount ?? 0} صورة، ولا وحدة منها باسم رقم أكاديمي. اضغط «تغيير مجلد الصور» واختر masar\\صور الطلاب.`);
+      return;
+    }
+    const parts = [`تم رفع ${result.uploaded} صورة للسحابة من مجلد «${result.folderName}»`];
     if (result.failed.length) parts.push(`وتعذّر رفع ${result.failed.length}`);
     parts.push(`${result.noLocal.length} طالب ليس لهم صورة لا في المجلد ولا في السحابة`);
     notify(result.uploaded || !result.failed.length ? parts.join("، ") + "." : (result.failed[0].error || "تعذّر رفع الصور."));
@@ -698,7 +703,7 @@ export async function mountStudentsView(container, { onGoto, studentId } = {}) {
   container.innerHTML = `
     <div class="topbar">
       <div><h1>سجل الطلبة</h1></div>
-      <div class="forms-actions">${canSyncPhotos() ? '<button class="btn btn-ghost" id="students-photo-sync" type="button" title="يرفع صور مجلد «صور الطلاب» التي ليس لها نسخة في السحابة، فتظهر من أي جهاز">رفع الصور الناقصة للسحابة</button>' : ""}<button class="btn btn-ghost" id="students-photo-requests" type="button" title="رابط يرفع منه الطلبة بلا صورة صورهم، واعتمادها">جمع صور الطلبة</button></div>
+      <div class="forms-actions">${canSyncPhotos() ? '<button class="btn btn-ghost" id="students-photo-sync" type="button" title="يرفع صور مجلد «صور الطلاب» التي ليس لها نسخة في السحابة، فتظهر من أي جهاز">رفع الصور الناقصة للسحابة</button><button class="link-btn" id="students-photo-folder" type="button" title="اختيار مجلد «صور الطلاب» من جديد ثم رفع الناقص">تغيير مجلد الصور</button>' : ""}<button class="btn btn-ghost" id="students-photo-requests" type="button" title="رابط يرفع منه الطلبة بلا صورة صورهم، واعتمادها">جمع صور الطلبة</button></div>
     </div>
     <div class="grid g4" style="margin-bottom:16px;" id="students-stats"></div>
     <div id="students-filters"></div>
@@ -712,6 +717,7 @@ export async function mountStudentsView(container, { onGoto, studentId } = {}) {
   });
 
   container.querySelector("#students-photo-sync")?.addEventListener("click", (event) => syncPhotosToCloud(event.currentTarget));
+  container.querySelector("#students-photo-folder")?.addEventListener("click", (event) => syncPhotosToCloud(event.currentTarget, { pickFolder: true }));
 
   const { stats, options } = await getRosterMeta();
   const byLevelTrack = await getLevelTrackBreakdown();

@@ -4,8 +4,8 @@
 // لا يستبدل صورة سحابية موجودة. الكتابة مسموحة للمدير والمرشدين فقط
 // (سياستا student_photos_insert/update).
 import { SB_URL, SB_KEY, getAccessToken } from "../../services/supabase-config.js";
-import { findStudentPhotoFiles } from "./student-photo-local.js?v=2026-11-16-photo-permission-1";
-import { getMasarFolderHandle } from "../dashboard/dashboard-local-folder.js?v=2026-11-16-photo-permission-1";
+import { findStudentPhotoFiles } from "./student-photo-local.js?v=2026-12-31-photo-folder-2";
+import { getMasarFolderHandle, forgetMasarFolder } from "../dashboard/dashboard-local-folder.js?v=2026-11-16-photo-permission-1";
 import { resetCloudStudentPhotoCache } from "./student-photo-cloud.js?v=2026-11-16-cloud-photos-1";
 
 const BUCKET = "student-photos";
@@ -81,7 +81,9 @@ async function uploadPhoto(studentId, blob) {
 // يُستدعى أول شيء داخل النقرة: طلب صلاحية المجلد يحتاج نقرة حديثة، لذلك
 // يسبق تحميل الطلبة. loadStudents() تُرجع كل الطلبة.
 // onProgress({ phase, done, total }).
-export async function syncMissingStudentPhotos(loadStudents, { onProgress = () => {}, concurrency = 4 } = {}) {
+// pickFolder=true ينسى المجلد المحفوظ ويفتح نافذة اختيار مجلد جديد.
+export async function syncMissingStudentPhotos(loadStudents, { onProgress = () => {}, concurrency = 4, pickFolder = false } = {}) {
+  if (pickFolder) await forgetMasarFolder().catch(() => {});
   const folder = await getMasarFolderHandle({ prompt: true }).catch(() => null);
   if (!folder) return { connected: false };
   onProgress({ phase: "scan" });
@@ -111,6 +113,9 @@ export async function syncMissingStudentPhotos(loadStudents, { onProgress = () =
   resetCloudStudentPhotoCache();
   return {
     connected: true,
+    folderName: folder.name,
+    imageCount: local.imageCount ?? null,
+    matched: local.matches.size,
     uploaded: plan.upload.length - failed.length,
     failed,
     alreadyCloud: plan.alreadyCloud,

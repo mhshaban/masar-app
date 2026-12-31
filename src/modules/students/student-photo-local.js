@@ -58,7 +58,7 @@ export async function findStudentPhotoFiles(students, { prompt = false, refresh 
       .sort((a, b) => b.score - a.score || a.relativePath.localeCompare(b.relativePath, "ar"));
     if (ranked[0]) matches.set(String(student.id), ranked[0]);
   }
-  return { connected: true, matches };
+  return { connected: true, matches, imageCount: files.length };
 }
 
 export async function studentPhotoObjectUrl(fileHandle) {
