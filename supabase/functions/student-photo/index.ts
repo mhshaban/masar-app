@@ -8,7 +8,8 @@ const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const UPLOADS = "student-photo-uploads";
 const PHOTOS = "student-photos";
 const RESPONSES = "studentPhotoResponses";
-const MAX_FAILS = 10; // per IP per 15 minutes
+const MAX_FAILS = 10; // per IP per 15 minutes (best effort: the first x-forwarded-for entry may come from the caller)
+const MAX_SUBJECT_FAILS = 5; // per academic number per 15 minutes, whatever the IP
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -20,6 +21,20 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const digits = (s: unknown) => String(s ?? "").replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/\D/g, "");
 const normCivil = (s: unknown) => { const d = digits(s); return d ? d.padStart(9, "0") : ""; };
 
+// Attempts are keyed by a hash of the academic number, so guessing one student's
+// personal number is capped even when every try comes from a different IP.
+async function subjectKey(kind: string, id: string) {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${kind}:${id}`)));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Until the subject column exists (migration 20270101_photo_gateways_hardening.sql),
+// keep logging by IP instead of losing the attempt.
+async function logAttempt(table: string, row: Record<string, unknown>) {
+  const { error } = await sb.from(table).insert(row);
+  if (error && "subject" in row) { const { subject: _s, ...rest } = row; await sb.from(table).insert(rest); }
+}
+
 async function verify(req: Request, body: any) {
   const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
   const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
@@ -27,13 +42,18 @@ async function verify(req: Request, body: any) {
   if ((count ?? 0) >= MAX_FAILS) return { error: json({ error: "too_many_attempts" }, 429) };
   const academicId = digits(body.academicId);
   const civil = normCivil(body.civilId);
+  const subject = academicId ? await subjectKey("student", academicId) : null;
+  if (subject) {
+    const { count: subjectFails } = await sb.from("studentPhotoAttempts").select("id", { count: "exact", head: true }).eq("subject", subject).eq("ok", false).gte("created_at", since);
+    if ((subjectFails ?? 0) >= MAX_SUBJECT_FAILS) return { error: json({ error: "too_many_attempts" }, 429) };
+  }
   let student: any = null;
   if (academicId.length >= 6 && civil.length === 9) {
     const { data } = await sb.from("students").select("id,data").eq("id", academicId).limit(1);
     const row = data?.[0];
     if (row && normCivil(row.data?.civilId) === civil) student = row;
   }
-  await sb.from("studentPhotoAttempts").insert({ ip, ok: !!student });
+  await logAttempt("studentPhotoAttempts", subject ? { ip, ok: !!student, subject } : { ip, ok: !!student });
   if (!student) return { error: json({ error: "not_found" }, 401) };
   return { student };
 }
