@@ -308,13 +308,14 @@ scripts/
 1. **إنشاء مشروع Supabase جديد** على [supabase.com](https://supabase.com) — اسم مقترح `masar-app`. **منفصل تمامًا عن مشروع CCE** (لا يُستخدم نفس المشروع إطلاقًا — بيانات طلاب مدرسة حقيقية لا تُخلط ببيانات نادي فرسان).
 2. من Project Settings → **API Keys** (أو **Data API** حسب نسخة اللوحة): انسخ **Project URL**، و**anon public key** (بلوحات Supabase الأحدث اسمه **Publishable key**، يبدأ بـ `sb_publishable_...` — نفس الدور بالضبط). ضعهما في `src/services/supabase-config.js` مكان القيم النائبة (`SB_URL`/`SB_KEY`). آمن حفظهما بالكود مباشرة — نفس CCE بالضبط — الحماية الفعلية للبيانات عبر تسجيل الدخول + RLS، وليس بإخفاء هذا المفتاح.
    - من Authentication → URL Configuration أضف رابط GitHub Pages `https://mhshaban.github.io/masar-app/` إلى Redirect URLs حتى تعمل روابط استعادة كلمة المرور بعد النشر.
+   - من Authentication → Sign In / Providers **أقفل «Allow new users to sign up»**. المفتاح العام معروف، فلو بقي التسجيل مفتوحًا يقدر أي أحد ينشئ حسابًا عبر واجهة Auth مباشرة. من `20270101_new_auth_users_inactive.sql` الحساب الجديد ينشأ معطّلًا بدور `read_only` حتى يفعّله الإدمن، لكن إقفال التسجيل يبقى خط الحماية الأول.
 3. **تشغيل ملفات SQL بالترتيب الزمني**: افتح SQL Editor ونفّذ ملفات `supabase/migrations/` بحسب الاسم. رفع الملفات إلى GitHub لا يطبّقها تلقائيًا. تخزين صور الطلبة السحابي القديم يُلغى بـ`20260827_remove_student_photos.sql`؛ ميزة الصور الحالية لا تحتاج migration لأنها تقرأ الملفات محليًا من OneDrive.
 4. **نشر Edge Function**: من تبويب Edge Functions بلوحة التحكم، أنشئ دالة باسم `admin-users` والصق محتوى `supabase/functions/admin-users/index.ts`، ثم Deploy. **لا حاجة لإضافة أي Secret يدويًا** — Supabase توفر `SUPABASE_URL`/`SUPABASE_ANON_KEY`/`SUPABASE_SERVICE_ROLE_KEY` تلقائيًا كـ"Default secrets" جاهزة بكل مشروع (تظهر تحت Edge Functions → Secrets → "Default secrets"؛ الأسماء القديمة عليها علامة Deprecated لكنها لسا شغالة، والكود يتعامل مع الصيغة الأحدث JSON أيضًا احتياطًا).
 5. **Bootstrap أول حساب إدمن** (المشكلة الوحيدة الدائرية: إنشاء الحسابات يحتاج حساب إدمن موجود مسبقًا):
    - من تبويب Authentication بلوحة التحكم، أنشئ مستخدمًا واحدًا يدويًا (بريد إلكتروني حقيقي أو داخلي، وكلمة مرور).
    - من SQL Editor، نفّذ سطرًا واحدًا لترقيته لإدمن (استبدل البريد بالبريد اللي استخدمته):
      ```sql
-     update public.profiles set role = 'admin', is_admin = true where email = 'your-email@example.com';
+     update public.profiles set role = 'admin', is_admin = true, is_active = true where email = 'your-email@example.com';
      ```
    - سجّل دخولك بالتطبيق بهذا الحساب — تقدر الآن تنشئ بقية حسابات المرشدين من شاشة "إدارة المستخدمين" مباشرة.
 6. **ترحيل البيانات المحلية القديمة** (إن وُجدت من نسخة سابقة محلية على جهازك): من نسخة التطبيق القديمة صدّر نسخة احتياطية JSON (شاشة "النسخ الاحتياطي")، ثم سجّل دخولك بالنسخة السحابية الجديدة واستوردها من نفس الشاشة.
