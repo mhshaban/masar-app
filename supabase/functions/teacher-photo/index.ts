@@ -5,7 +5,8 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 // Auth = personal number + full registered phone number (checked server-side).
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const BUCKET = "teacher-photos";
-const MAX_FAILS = 10; // per IP per 15 minutes
+const MAX_FAILS = 10; // per IP per 15 minutes (best effort: the first x-forwarded-for entry may come from the caller)
+const MAX_SUBJECT_FAILS = 5; // per personal number per 15 minutes, whatever the IP
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -19,6 +20,20 @@ const normPn = (s: unknown) => digits(s).padStart(9, "0");
 const normPhone = (s: unknown) => { let d = digits(s); if (d.startsWith("00973")) d = d.slice(5); else if (d.startsWith("973") && d.length > 8) d = d.slice(3); return d; };
 const cleanText = (s: unknown) => String(s ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 80);
 
+// Attempts are keyed by a hash of the personal number, so guessing one teacher's
+// phone is capped even when every try comes from a different IP.
+async function subjectKey(kind: string, id: string) {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${kind}:${id}`)));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Until the subject column exists (migration 20270101_photo_gateways_hardening.sql),
+// keep logging by IP instead of losing the attempt.
+async function logAttempt(table: string, row: Record<string, unknown>) {
+  const { error } = await sb.from(table).insert(row);
+  if (error && "subject" in row) { const { subject: _s, ...rest } = row; await sb.from(table).insert(rest); }
+}
+
 async function verify(req: Request, body: any) {
   const ip = (req.headers.get("x-forwarded-for") ?? "unknown").split(",")[0].trim();
   const since = new Date(Date.now() - 15 * 60 * 1000).toISOString();
@@ -26,6 +41,11 @@ async function verify(req: Request, body: any) {
   if ((count ?? 0) >= MAX_FAILS) return { error: json({ error: "too_many_attempts" }, 429) };
   const pn = normPn(body.personalNo);
   const phone = normPhone(body.phone);
+  const subject = pn !== "000000000" ? await subjectKey("teacher", pn) : null;
+  if (subject) {
+    const { count: subjectFails } = await sb.from("teacherPhotoAttempts").select("id", { count: "exact", head: true }).eq("subject", subject).eq("ok", false).gte("created_at", since);
+    if ((subjectFails ?? 0) >= MAX_SUBJECT_FAILS) return { error: json({ error: "too_many_attempts" }, 429) };
+  }
   let teacher: any = null;
   if (pn !== "000000000" && phone.length >= 7) {
     const { data } = await sb.from("schoolTeachers").select("id,data").eq("data->>personalNo", pn).limit(1);
@@ -36,7 +56,7 @@ async function verify(req: Request, body: any) {
     }
     if (row && normPn(row.data?.personalNo) === pn && normPhone(row.data?.phone) === phone && phone) teacher = { ...row, pn };
   }
-  await sb.from("teacherPhotoAttempts").insert({ ip, ok: !!teacher });
+  await logAttempt("teacherPhotoAttempts", subject ? { ip, ok: !!teacher, subject } : { ip, ok: !!teacher });
   if (!teacher) return { error: json({ error: "not_found" }, 401) };
   return { teacher };
 }
