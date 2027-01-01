@@ -17,7 +17,7 @@ const baseData = {
   day: "الخميس",
   startTime: "09:00",
   endTime: "11:00",
-  teachers: ["خالد بدري حامد", "فاطمة أحمد علي"],
+  teachers: ["يوسف علي حسن", "فاطمة أحمد علي"],
   students: [
     { id: "s1", academicId: "2026001", name: "أحمد سالم", section: "٢تلم١" },
     { id: "s2", academicId: "2026002", name: "سارة خالد", section: "٢تلم١" },

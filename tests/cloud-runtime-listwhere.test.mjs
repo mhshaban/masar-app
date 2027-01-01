@@ -17,9 +17,9 @@ globalThis.sessionStorage = {
 };
 
 const SERVER_ROWS = [
-  { id: "t1", data: { id: "t1", studentId: "20254220", averagePct: 90 } },
+  { id: "t1", data: { id: "t1", studentId: "20259911", averagePct: 90 } },
   { id: "t2", data: { id: "t2", studentId: "99999999", averagePct: 10 } },
-  { id: "t3", data: { id: "t3", studentId: "20254220", averagePct: 85 } },
+  { id: "t3", data: { id: "t3", studentId: "20259911", averagePct: 85 } },
 ];
 
 let lastUrl = null;
@@ -37,8 +37,8 @@ globalThis.fetch = async (url) => {
 const { listWhere } = await import("../src/services/cloud-runtime.js");
 
 test("listWhere() filters server-side via the URL, not by fetching everything and filtering in JS", async () => {
-  const rows = await listWhere("termAverages", "studentId", "20254220");
-  assert.ok(lastUrl.includes("data->>studentId=eq.20254220"), `expected a server-side filter in the URL, got: ${lastUrl}`);
+  const rows = await listWhere("termAverages", "studentId", "20259911");
+  assert.ok(lastUrl.includes("data->>studentId=eq.20259911"), `expected a server-side filter in the URL, got: ${lastUrl}`);
   assert.equal(rows.length, 2);
-  assert.ok(rows.every((r) => r.studentId === "20254220"), "must not leak another student's rows");
+  assert.ok(rows.every((r) => r.studentId === "20259911"), "must not leak another student's rows");
 });
