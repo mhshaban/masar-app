@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { teacherCardData, teacherCardMarkup, departmentEn, SCHOOL_NAME_EN, TEACHER_CARD_CSS } from "../src/modules/forms/teacher-id-card.js";
 
 test("بيانات البطاقة: تنظيف الاسم وتصحيح القسم للعرض فقط", () => {
-  const d = teacherCardData({ name: "محمد  عبدالعليم   جديع", nameEn: "HUSAIN ABBAS BUHAMEED.", department: "الارشاد الاكاديمي والتوجيه المهني", departmentEn: "ACADEMIC & VOCATIONAL GUIDANCE" });
-  assert.equal(d.nameAr, "محمد عبدالعليم جديع");
-  assert.equal(d.nameEn, "HUSAIN ABBAS BUHAMEED");
+  const d = teacherCardData({ name: "حسن  يوسف   التجريبي", nameEn: "HASAN YOUSIF ALTAJREEBI.", department: "الارشاد الاكاديمي والتوجيه المهني", departmentEn: "ACADEMIC & VOCATIONAL GUIDANCE" });
+  assert.equal(d.nameAr, "حسن يوسف التجريبي");
+  assert.equal(d.nameEn, "HASAN YOUSIF ALTAJREEBI");
   assert.equal(d.deptAr, "الإرشاد الأكاديمي والتوجيه المهني");
   assert.equal(d.deptEn, "Academic & Vocational Guidance");
 });

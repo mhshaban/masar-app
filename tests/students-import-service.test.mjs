@@ -6,35 +6,35 @@ import { list as listAll, count } from "../src/services/cloud-runtime.js";
 import { ensureStudentsSeeded } from "../src/services/students-source.js";
 import { updateStudent } from "../src/modules/students/students-service.js";
 
-// The exact row (by column index) from the school's real كشف الطلاب sheet
-// for student 20254220 — pinned here byte-for-byte against the sheet's own
-// header order, and its expected output pinned against the shape the old
-// data/students.local.json seed actually produced for the same student
-// (confirmed identical before this importer replaced that seed path).
+// A row with the exact column layout (by index) of the school's real
+// كشف الطلاب sheet, pinned against the sheet's own header order, and its
+// expected output pinned against the shape the old data/students.local.json
+// seed produced. The personal values (names, IDs, emails, phones) are fake:
+// this repository is public, so never paste a real student row here.
 const REAL_ROW = [
-  1, 1, 1, "100803962", "20254220", "سجاد جاسم علي السني", "SAJJAD JASIM ALI ALSENI",
-  "sajjad_j_alseni3962@moe.bh", "الأول", "٢تلم١", "تأسيسي", "الصناعي",
-  38894400, 33350568, null, null, null,
+  1, 1, 1, "990000011", "20259911", "سالم أحمد يوسف التجريبي", "SALEM AHMED YOUSIF ALTAJREEBI",
+  "salem_a_test0011@moe.bh", "الأول", "٢تلم١", "تأسيسي", "الصناعي",
+  39990011, 39990012, null, null, null,
   "الفترتان (الذهاب والعودة)", 806,
   "الفترة المسائية", "الفترة الصباحية", "الفترة الصباحية", "الفترة الصباحية", "الفترة الصباحية",
-  "710036019@moe.bh", "خالد بدري حامد المشعور", 38886280, "khaled.b.almashoor@moe.bh", "الإلكترونيات ",
+  "990000021@moe.bh", "يوسف علي حسن التجريبي", 39990021, "yousif.a.test@moe.bh", "الإلكترونيات ",
   "", "", null, null, null, 15, "002-2",
 ];
 
 test("rowToStudent maps a real كشف الطلاب row to exactly the shape the app expects", () => {
   const student = rowToStudent(REAL_ROW, 0);
   assert.deepEqual(student, {
-    id: "20254220",
-    civilId: "100803962",
-    academicId: "20254220",
-    name: "سجاد جاسم علي السني",
-    nameEn: "SAJJAD JASIM ALI ALSENI",
-    email: "sajjad_j_alseni3962@moe.bh",
+    id: "20259911",
+    civilId: "990000011",
+    academicId: "20259911",
+    name: "سالم أحمد يوسف التجريبي",
+    nameEn: "SALEM AHMED YOUSIF ALTAJREEBI",
+    email: "salem_a_test0011@moe.bh",
     level: "الأول",
     section: "٢تلم١",
     department: "تأسيسي",
     track: "الصناعي",
-    phones: ["38894400", "33350568"],
+    phones: ["39990011", "39990012"],
     transport: "الفترتان (الذهاب والعودة)",
     complexNumber: "806",
     weekSchedule: {
@@ -45,9 +45,9 @@ test("rowToStudent maps a real كشف الطلاب row to exactly the shape the 
       thursday: "الفترة الصباحية",
     },
     counselor: {
-      name: "خالد بدري حامد المشعور",
-      phone: "38886280",
-      email: "khaled.b.almashoor@moe.bh",
+      name: "يوسف علي حسن التجريبي",
+      phone: "39990021",
+      email: "yousif.a.test@moe.bh",
       department: "الإلكترونيات",
     },
     socialGuidance: null,
@@ -64,7 +64,7 @@ test("rowToStudent maps a real كشف الطلاب row to exactly the shape the 
 test("parsePrepResultsRows maps a real نتائج الاعدادي row to the shape merged onto the student record", () => {
   const rows = [
     ["الرقم الشخصي", "الرقم الاكاديمي", "الاسم", "المدرسة الإعدادية", "العلوم", "الرياضيات", "اللغة العربية", "اللغة الإنجليزية", "المعدل"],
-    ["110301455", "20260001", " احمد عبدالله احمد البنخليل", "مدرسة الرفاع الإعدادية للبنين", 100, 100, 99, 99, 99.85],
+    ["990000012", "20260001", " خليل محمد جاسم التجريبي", "مدرسة الرفاع الإعدادية للبنين", 100, 100, 99, 99, 99.85],
   ];
   const byAcademicId = parsePrepResultsRows(rows);
   assert.equal(byAcademicId.size, 1);
@@ -90,7 +90,7 @@ test("parsePrepResultsRows skips a row with no academic id and returns an empty 
 test("rowToStudent falls back to civilId, then a positional id, when academicId is missing", () => {
   const noAcademic = [...REAL_ROW];
   noAcademic[4] = null;
-  assert.equal(rowToStudent(noAcademic, 0).id, "100803962");
+  assert.equal(rowToStudent(noAcademic, 0).id, "990000011");
 
   const neither = [...noAcademic];
   neither[3] = null;
@@ -99,7 +99,7 @@ test("rowToStudent falls back to civilId, then a positional id, when academicId 
 
 test("commitStudentsImport replaces the whole roster (كشف الطلاب reissues in full each time)", async () => {
   await commitStudentsImport([
-    { id: "20254220", academicId: "20254220", name: "طالب أول" },
+    { id: "20259911", academicId: "20259911", name: "طالب أول" },
     { id: "20254221", academicId: "20254221", name: "طالب ثاني" },
   ]);
   assert.equal(await count("students"), 2);
@@ -113,18 +113,18 @@ test("commitStudentsImport replaces the whole roster (كشف الطلاب reissu
 });
 
 test("a new roster import preserves counselor notes for the same student", async () => {
-  await commitStudentsImport([{ id: "20254220", academicId: "20254220", name: "طالب أول", notes: "متابعة أسبوعية" }]);
-  await commitStudentsImport([{ id: "20254220", academicId: "20254220", name: "الاسم المحدّث" }]);
+  await commitStudentsImport([{ id: "20259911", academicId: "20259911", name: "طالب أول", notes: "متابعة أسبوعية" }]);
+  await commitStudentsImport([{ id: "20259911", academicId: "20259911", name: "الاسم المحدّث" }]);
   const [student] = await listAll("students");
   assert.equal(student.name, "الاسم المحدّث");
   assert.equal(student.notes, "متابعة أسبوعية");
 });
 
 test("editing basic student data keeps the stable record id and stores notes", async () => {
-  await commitStudentsImport([{ id: "20254220", academicId: "20254220", name: "طالب أول", level: "الأول" }]);
-  const updated = await updateStudent("20254220", { name: "طالب محدّث", level: "الثاني", notes: "يحتاج متابعة" });
-  assert.equal(updated.id, "20254220");
-  assert.equal(updated.academicId, "20254220");
+  await commitStudentsImport([{ id: "20259911", academicId: "20259911", name: "طالب أول", level: "الأول" }]);
+  const updated = await updateStudent("20259911", { name: "طالب محدّث", level: "الثاني", notes: "يحتاج متابعة" });
+  assert.equal(updated.id, "20259911");
+  assert.equal(updated.academicId, "20259911");
   assert.equal(updated.name, "طالب محدّث");
   assert.equal(updated.level, "الثاني");
   assert.equal(updated.notes, "يحتاج متابعة");
@@ -144,7 +144,7 @@ test("a fresh import is picked up immediately, not stuck on a stale cached 'unav
   const before = await ensureStudentsSeeded();
   assert.equal(before.available, false);
 
-  await commitStudentsImport([{ id: "20254220", academicId: "20254220", name: "سجاد جاسم علي السني" }]);
+  await commitStudentsImport([{ id: "20259911", academicId: "20259911", name: "سالم أحمد يوسف التجريبي" }]);
 
   const after = await ensureStudentsSeeded();
   assert.equal(after.available, true, "roster status must reflect the import, not the cached pre-import state");
